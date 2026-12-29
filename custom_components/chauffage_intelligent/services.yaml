@@ -1,0 +1,84 @@
+definir_mode:
+  fields:
+    mode:
+      required: true
+      selector:
+        select:
+          translation_key: mode
+          options: [automatique, present_force, invite, arret]
+    duree:
+      selector:
+        number: {min: 0.25, max: 72, step: 0.25, unit_of_measurement: h}
+    heure_fin:
+      selector:
+        datetime:
+    chauffages:
+      selector:
+        entity:
+          domain: climate
+          multiple: true
+activer_invite:
+  fields:
+    chauffages:
+      selector:
+        entity:
+          domain: climate
+          multiple: true
+    consigne:
+      selector:
+        number: {min: 5, max: 30, step: 0.5, unit_of_measurement: "°C"}
+    duree:
+      selector:
+        number: {min: 0.25, max: 72, step: 0.25, unit_of_measurement: h}
+    heure_fin:
+      selector:
+        datetime:
+quitter_arret:
+arreter_invite:
+recalculer:
+annuler_reglage_manuel:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+definir_modele:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    modele_id:
+      selector:
+        text:
+importer_configuration:
+  fields:
+    configuration:
+      required: true
+      selector:
+        object:
+exporter_configuration:
+forcer_chauffe:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: [switch, input_boolean]
+    duree:
+      required: false
+      selector:
+        number:
+          min: 5
+          max: 720
+          step: 5
+          unit_of_measurement: min
+annuler_forcage:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: [switch, input_boolean]

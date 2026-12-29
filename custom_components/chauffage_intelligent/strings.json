@@ -1,0 +1,210 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Chauffage intelligent",
+        "description": "Ajoute la gestion du chauffage. Les plannings, modèles et chauffages se règlent ensuite dans le panneau de l'intégration."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Chauffage intelligent est déjà configuré."
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Mode"
+      }
+    },
+    "sensor": {
+      "mode_effectif": {
+        "name": "Mode effectif"
+      },
+      "personnes_presentes": {
+        "name": "Personnes présentes"
+      },
+      "periode_tempo": {
+        "name": "Période Tempo"
+      },
+      "surplus_solaire": {
+        "name": "Surplus solaire"
+      },
+      "temperature_moyenne": {
+        "name": "Température moyenne"
+      },
+      "fin_invite": {
+        "name": "Fin du mode Invité"
+      },
+      "solaire_energie_totale": {
+        "name": "Énergie solaire utilisée (total)"
+      },
+      "solaire_energie_jour": {
+        "name": "Énergie solaire utilisée aujourd'hui"
+      },
+      "solaire_gain_jour": {
+        "name": "Gain solaire aujourd'hui"
+      },
+      "solaire_gain_mois": {
+        "name": "Gain solaire du mois"
+      },
+      "solaire_gain_annee": {
+        "name": "Gain solaire de l'année"
+      },
+      "rattrapage_hc_cout_mois": {
+        "name": "Coût du rattrapage en heures creuses du mois"
+      },
+      "surplus_prevu": {
+        "name": "Surplus solaire prévu"
+      },
+      "prevision_4h": {
+        "name": "Prévision solaire 4 h"
+      },
+      "precision_prevision": {
+        "name": "Précision prévision solaire"
+      }
+    },
+    "switch": {
+      "ignorer_tempo": {
+        "name": "Ignorer Tempo"
+      },
+      "forcage": {
+        "name": "Forçage {nom}"
+      }
+    },
+    "binary_sensor": {
+      "presence_globale": {
+        "name": "Présence globale"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "automatique": "Automatique",
+        "present_force": "Présent forcé",
+        "invite": "Invité",
+        "arret": "Arrêt (maintenance)"
+      }
+    }
+  },
+  "services": {
+    "definir_mode": {
+      "name": "Définir le mode",
+      "description": "Change le mode de la maison. Pour quitter le mode Arrêt, l'appel doit venir d'un utilisateur identifié (jamais d'une automatisation).",
+      "fields": {
+        "mode": {
+          "name": "Mode",
+          "description": "Automatique, Présent forcé (jusqu'à minuit ou le retour d'une personne), Invité ou Arrêt."
+        },
+        "duree": {
+          "name": "Durée",
+          "description": "Mode Invité : durée en heures (valeur générale si vide)."
+        },
+        "heure_fin": {
+          "name": "Heure de fin",
+          "description": "Mode Invité : heure de fin fixe, à la place d'une durée."
+        },
+        "chauffages": {
+          "name": "Chauffages",
+          "description": "Mode Invité : chauffages concernés (ceux marqués « invité » si vide)."
+        }
+      }
+    },
+    "arreter_invite": {
+      "name": "Arrêter le mode Invité",
+      "description": "Met fin au mode Invité avant son échéance."
+    },
+    "recalculer": {
+      "name": "Recalculer",
+      "description": "Recalcule immédiatement les consignes de tous les chauffages."
+    },
+    "annuler_reglage_manuel": {
+      "name": "Annuler un réglage manuel",
+      "description": "Le chauffage reprend tout de suite la consigne de son planning.",
+      "fields": {
+        "entity_id": {
+          "name": "Chauffage",
+          "description": "Thermostat concerné."
+        }
+      }
+    },
+    "definir_modele": {
+      "name": "Changer de modèle",
+      "description": "Affecte un autre modèle à un chauffage.",
+      "fields": {
+        "entity_id": {
+          "name": "Chauffage",
+          "description": "Thermostat concerné."
+        },
+        "modele_id": {
+          "name": "Identifiant du modèle",
+          "description": "Vide pour retirer le modèle."
+        }
+      }
+    },
+    "importer_configuration": {
+      "name": "Importer la configuration",
+      "description": "Remplace toute la configuration (plannings, programmes, modèles, chauffages, réglages) par celle fournie en JSON.",
+      "fields": {
+        "configuration": {
+          "name": "Configuration",
+          "description": "Configuration complète, au format de l'export."
+        }
+      }
+    },
+    "exporter_configuration": {
+      "name": "Exporter la configuration",
+      "description": "Renvoie la configuration complète au format JSON."
+    },
+    "activer_invite": {
+      "name": "Activer le mode Invité",
+      "description": "Mode Invité sur les chauffages choisis, avec la consigne et la durée voulues. Les conditions (fenêtre, Tempo…) continuent de s'appliquer.",
+      "fields": {
+        "chauffages": {
+          "name": "Chauffages",
+          "description": "Chauffages concernés (ceux marqués « invité » si vide)."
+        },
+        "consigne": {
+          "name": "Consigne",
+          "description": "Consigne y pendant ce mode Invité (réglage habituel si vide)."
+        },
+        "duree": {
+          "name": "Durée",
+          "description": "Durée en heures (valeur générale si vide)."
+        },
+        "heure_fin": {
+          "name": "Heure de fin",
+          "description": "Heure de fin fixe, à la place d'une durée."
+        }
+      }
+    },
+    "quitter_arret": {
+      "name": "Quitter le mode Arrêt",
+      "description": "Retour en Automatique. Refusé s'il n'est pas déclenché par un utilisateur identifié (jamais par une automatisation)."
+    },
+    "forcer_chauffe": {
+      "name": "Forcer la chauffe",
+      "description": "Met le chauffe-eau en marche tout de suite pendant une durée, sans attendre le surplus solaire.",
+      "fields": {
+        "entity_id": {
+          "name": "Chauffe-eau",
+          "description": "Interrupteur du chauffe-eau (relais de la cascade)."
+        },
+        "duree": {
+          "name": "Durée",
+          "description": "En minutes ; vide = durée proposée dans les réglages."
+        }
+      }
+    },
+    "annuler_forcage": {
+      "name": "Arrêter le forçage",
+      "description": "Le chauffe-eau reprend la cascade solaire et les heures creuses.",
+      "fields": {
+        "entity_id": {
+          "name": "Chauffe-eau",
+          "description": "Interrupteur du chauffe-eau."
+        }
+      }
+    }
+  }
+}

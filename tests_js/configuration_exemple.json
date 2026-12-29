@@ -1,0 +1,806 @@
+{
+  "plannings": [
+    {
+      "id": "semaine_hiver",
+      "nom": "Semaine hiver",
+      "jours": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "plages": {
+        "0": [
+          {
+            "debut": 0,
+            "temperature": 17
+          },
+          {
+            "debut": 390,
+            "temperature": 20
+          },
+          {
+            "debut": 495,
+            "temperature": 18
+          },
+          {
+            "debut": 1080,
+            "temperature": 20
+          },
+          {
+            "debut": 1350,
+            "temperature": 17
+          }
+        ],
+        "1": [
+          {
+            "debut": 0,
+            "temperature": 17
+          },
+          {
+            "debut": 390,
+            "temperature": 20
+          },
+          {
+            "debut": 495,
+            "temperature": 18
+          },
+          {
+            "debut": 1080,
+            "temperature": 20
+          },
+          {
+            "debut": 1350,
+            "temperature": 17
+          }
+        ],
+        "2": [
+          {
+            "debut": 0,
+            "temperature": 17
+          },
+          {
+            "debut": 390,
+            "temperature": 20
+          },
+          {
+            "debut": 495,
+            "temperature": 18
+          },
+          {
+            "debut": 1080,
+            "temperature": 20
+          },
+          {
+            "debut": 1350,
+            "temperature": 17
+          }
+        ],
+        "3": [
+          {
+            "debut": 0,
+            "temperature": 17
+          },
+          {
+            "debut": 390,
+            "temperature": 20
+          },
+          {
+            "debut": 495,
+            "temperature": 18
+          },
+          {
+            "debut": 1080,
+            "temperature": 20
+          },
+          {
+            "debut": 1350,
+            "temperature": 17
+          }
+        ],
+        "4": [
+          {
+            "debut": 0,
+            "temperature": 17
+          },
+          {
+            "debut": 390,
+            "temperature": 20
+          },
+          {
+            "debut": 495,
+            "temperature": 18
+          },
+          {
+            "debut": 1080,
+            "temperature": 20
+          },
+          {
+            "debut": 1350,
+            "temperature": 17
+          }
+        ]
+      }
+    },
+    {
+      "id": "weekend_hiver",
+      "nom": "Week-end hiver",
+      "jours": [
+        5,
+        6
+      ],
+      "plages": {
+        "5": [
+          {
+            "debut": 0,
+            "temperature": 17
+          },
+          {
+            "debut": 480,
+            "temperature": 20
+          },
+          {
+            "debut": 1380,
+            "temperature": 17
+          }
+        ],
+        "6": [
+          {
+            "debut": 0,
+            "temperature": 17
+          },
+          {
+            "debut": 480,
+            "temperature": 20
+          },
+          {
+            "debut": 1380,
+            "temperature": 17
+          }
+        ]
+      }
+    },
+    {
+      "id": "seche_serviettes",
+      "nom": "Sèche-serviettes matin",
+      "jours": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "plages": {
+        "0": [
+          {
+            "debut": 0,
+            "temperature": 7
+          },
+          {
+            "debut": 465,
+            "temperature": 23
+          },
+          {
+            "debut": 480,
+            "temperature": 7
+          },
+          {
+            "debut": 495,
+            "temperature": 23
+          },
+          {
+            "debut": 510,
+            "temperature": 7
+          },
+          {
+            "debut": 525,
+            "temperature": 23
+          },
+          {
+            "debut": 540,
+            "temperature": 7
+          },
+          {
+            "debut": 555,
+            "temperature": 23
+          },
+          {
+            "debut": 570,
+            "temperature": 7
+          }
+        ],
+        "1": [
+          {
+            "debut": 0,
+            "temperature": 7
+          },
+          {
+            "debut": 465,
+            "temperature": 23
+          },
+          {
+            "debut": 480,
+            "temperature": 7
+          },
+          {
+            "debut": 495,
+            "temperature": 23
+          },
+          {
+            "debut": 510,
+            "temperature": 7
+          },
+          {
+            "debut": 525,
+            "temperature": 23
+          },
+          {
+            "debut": 540,
+            "temperature": 7
+          },
+          {
+            "debut": 555,
+            "temperature": 23
+          },
+          {
+            "debut": 570,
+            "temperature": 7
+          }
+        ],
+        "2": [
+          {
+            "debut": 0,
+            "temperature": 7
+          },
+          {
+            "debut": 465,
+            "temperature": 23
+          },
+          {
+            "debut": 480,
+            "temperature": 7
+          },
+          {
+            "debut": 495,
+            "temperature": 23
+          },
+          {
+            "debut": 510,
+            "temperature": 7
+          },
+          {
+            "debut": 525,
+            "temperature": 23
+          },
+          {
+            "debut": 540,
+            "temperature": 7
+          },
+          {
+            "debut": 555,
+            "temperature": 23
+          },
+          {
+            "debut": 570,
+            "temperature": 7
+          }
+        ],
+        "3": [
+          {
+            "debut": 0,
+            "temperature": 7
+          },
+          {
+            "debut": 465,
+            "temperature": 23
+          },
+          {
+            "debut": 480,
+            "temperature": 7
+          },
+          {
+            "debut": 495,
+            "temperature": 23
+          },
+          {
+            "debut": 510,
+            "temperature": 7
+          },
+          {
+            "debut": 525,
+            "temperature": 23
+          },
+          {
+            "debut": 540,
+            "temperature": 7
+          },
+          {
+            "debut": 555,
+            "temperature": 23
+          },
+          {
+            "debut": 570,
+            "temperature": 7
+          }
+        ],
+        "4": [
+          {
+            "debut": 0,
+            "temperature": 7
+          },
+          {
+            "debut": 465,
+            "temperature": 23
+          },
+          {
+            "debut": 480,
+            "temperature": 7
+          },
+          {
+            "debut": 495,
+            "temperature": 23
+          },
+          {
+            "debut": 510,
+            "temperature": 7
+          },
+          {
+            "debut": 525,
+            "temperature": 23
+          },
+          {
+            "debut": 540,
+            "temperature": 7
+          },
+          {
+            "debut": 555,
+            "temperature": 23
+          },
+          {
+            "debut": 570,
+            "temperature": 7
+          }
+        ],
+        "5": [
+          {
+            "debut": 0,
+            "temperature": 7
+          },
+          {
+            "debut": 465,
+            "temperature": 23
+          },
+          {
+            "debut": 480,
+            "temperature": 7
+          },
+          {
+            "debut": 495,
+            "temperature": 23
+          },
+          {
+            "debut": 510,
+            "temperature": 7
+          },
+          {
+            "debut": 525,
+            "temperature": 23
+          },
+          {
+            "debut": 540,
+            "temperature": 7
+          },
+          {
+            "debut": 555,
+            "temperature": 23
+          },
+          {
+            "debut": 570,
+            "temperature": 7
+          }
+        ],
+        "6": [
+          {
+            "debut": 0,
+            "temperature": 7
+          },
+          {
+            "debut": 465,
+            "temperature": 23
+          },
+          {
+            "debut": 480,
+            "temperature": 7
+          },
+          {
+            "debut": 495,
+            "temperature": 23
+          },
+          {
+            "debut": 510,
+            "temperature": 7
+          },
+          {
+            "debut": 525,
+            "temperature": 23
+          },
+          {
+            "debut": 540,
+            "temperature": 7
+          },
+          {
+            "debut": 555,
+            "temperature": 23
+          },
+          {
+            "debut": 570,
+            "temperature": 7
+          }
+        ]
+      }
+    }
+  ],
+  "programmes": [
+    {
+      "id": "hiver_normal",
+      "nom": "Hiver normal",
+      "saison": "winter",
+      "jours": {
+        "0": "semaine_hiver",
+        "1": "semaine_hiver",
+        "2": "semaine_hiver",
+        "3": "semaine_hiver",
+        "4": "semaine_hiver",
+        "5": "weekend_hiver",
+        "6": "weekend_hiver"
+      }
+    },
+    {
+      "id": "mi_saison",
+      "nom": "Mi-saison",
+      "saison": "autumn",
+      "jours": {
+        "0": "semaine_hiver",
+        "1": "semaine_hiver",
+        "2": "semaine_hiver",
+        "3": "semaine_hiver",
+        "4": "semaine_hiver",
+        "5": "weekend_hiver",
+        "6": "weekend_hiver"
+      }
+    },
+    {
+      "id": "printemps",
+      "nom": "Printemps",
+      "saison": "spring",
+      "jours": {
+        "0": "semaine_hiver",
+        "1": "semaine_hiver",
+        "2": "semaine_hiver",
+        "3": "semaine_hiver",
+        "4": "semaine_hiver",
+        "5": "weekend_hiver",
+        "6": "weekend_hiver"
+      }
+    },
+    {
+      "id": "sdb_hiver",
+      "nom": "Salle de bain hiver",
+      "saison": "winter",
+      "jours": {
+        "0": "seche_serviettes",
+        "1": "seche_serviettes",
+        "2": "seche_serviettes",
+        "3": "seche_serviettes",
+        "4": "seche_serviettes",
+        "5": "seche_serviettes",
+        "6": "seche_serviettes"
+      }
+    }
+  ],
+  "modeles": [
+    {
+      "id": "normal",
+      "nom": "Normal",
+      "programmes": {
+        "winter": "hiver_normal",
+        "autumn": "mi_saison",
+        "spring": "printemps"
+      },
+      "modes_hvac": {
+        "winter": "heat",
+        "autumn": "heat",
+        "spring": "heat",
+        "summer": "off"
+      }
+    },
+    {
+      "id": "salle_de_bain",
+      "nom": "Salle de bain",
+      "programmes": {
+        "winter": "sdb_hiver"
+      },
+      "modes_hvac": {
+        "winter": "heat",
+        "summer": "off"
+      }
+    }
+  ],
+  "chauffages": [
+    {
+      "entity_id": "climate.poele_salon",
+      "nom": "Poêle salon",
+      "modele_id": "normal",
+      "action_arret": "off",
+      "invite": true,
+      "consigne_invite": 22,
+      "tempo_actif": false,
+      "tempo_grille": {
+        "bleu": {
+          "hc": true,
+          "hp": true
+        },
+        "blanc": {
+          "hc": true,
+          "hp": true
+        },
+        "rouge": {
+          "hc": true,
+          "hp": true
+        }
+      },
+      "duree_demarrage": 15,
+      "duree_arret": 10,
+      "temp_ext": {
+        "winter": {
+          "critere": "inferieur",
+          "seuil": 15,
+          "seuil2": null
+        },
+        "autumn": {
+          "critere": "inferieur",
+          "seuil": 15,
+          "seuil2": null
+        },
+        "spring": {
+          "critere": "inferieur",
+          "seuil": 15,
+          "seuil2": null
+        }
+      },
+      "ouvertures": [
+        "binary_sensor.fenetre_salon"
+      ],
+      "preavance_min": 60
+    },
+    {
+      "entity_id": "climate.poele_chambre",
+      "nom": "Poêle chambre",
+      "modele_id": "normal",
+      "action_arret": "off",
+      "tempo_actif": false,
+      "tempo_grille": {
+        "bleu": {
+          "hc": true,
+          "hp": true
+        },
+        "blanc": {
+          "hc": true,
+          "hp": true
+        },
+        "rouge": {
+          "hc": true,
+          "hp": true
+        }
+      },
+      "duree_demarrage": 15,
+      "duree_arret": 10,
+      "temp_ext": {
+        "winter": {
+          "critere": "inferieur",
+          "seuil": 15,
+          "seuil2": null
+        },
+        "autumn": {
+          "critere": "inferieur",
+          "seuil": 15,
+          "seuil2": null
+        },
+        "spring": {
+          "critere": "inferieur",
+          "seuil": 15,
+          "seuil2": null
+        }
+      }
+    },
+    {
+      "entity_id": "climate.radiateur_salon_1",
+      "nom": "Radiateur salon 1",
+      "modele_id": "normal",
+      "action_arret": "hors_gel",
+      "temperature_hors_gel": 7,
+      "tempo_actif": true,
+      "tempo_grille": {
+        "bleu": {
+          "hc": true,
+          "hp": true
+        },
+        "blanc": {
+          "hc": true,
+          "hp": false
+        },
+        "rouge": {
+          "hc": true,
+          "hp": false
+        }
+      },
+      "temp_ext": {},
+      "actionneur": {
+        "entity_id": "input_select.simu_fil_pilote_salon",
+        "valeur_marche": "comfort",
+        "valeur_arret": "frost_protection"
+      },
+      "solaire": {
+        "participe": true,
+        "rang": 1,
+        "puissance_w": 1500,
+        "bonus": 0,
+        "consigne_max": 24,
+        "consigne_min": 22,
+        "leve_conditions": true
+      }
+    },
+    {
+      "entity_id": "climate.radiateur_bureau",
+      "nom": "Radiateur bureau",
+      "modele_id": "normal",
+      "action_arret": "hors_gel",
+      "temperature_hors_gel": 7,
+      "tempo_actif": true,
+      "tempo_grille": {
+        "bleu": {
+          "hc": true,
+          "hp": true
+        },
+        "blanc": {
+          "hc": true,
+          "hp": false
+        },
+        "rouge": {
+          "hc": true,
+          "hp": false
+        }
+      },
+      "temp_ext": {}
+    },
+    {
+      "entity_id": "climate.thermostat_seche_serviettes",
+      "nom": "Sèche-serviettes",
+      "modele_id": "salle_de_bain",
+      "action_arret": "off",
+      "tempo_actif": true,
+      "tempo_grille": {
+        "bleu": {
+          "hc": true,
+          "hp": true
+        },
+        "blanc": {
+          "hc": true,
+          "hp": true
+        },
+        "rouge": {
+          "hc": true,
+          "hp": false
+        }
+      },
+      "temp_ext": {}
+    }
+  ],
+  "reglages": {
+    "consigne_absence": {
+      "spring": 16,
+      "summer": 28,
+      "autumn": 16,
+      "winter": 16
+    },
+    "consigne_invite": 22,
+    "duree_invite_h": 4,
+    "pas_consigne": 0.5,
+    "reimposer_arret": true,
+    "entite_saison": "sensor.saison",
+    "personnes": [
+      {
+        "entity_id": "person.eric",
+        "nom": "Eric",
+        "capteur_distance": "sensor.maison_distance_avec_eric",
+        "rayon_km": 19,
+        "anticipation": true,
+        "seuil_anticipation_km": null,
+        "heures_retour": {
+          "0": 1065,
+          "1": 1065,
+          "2": 1065,
+          "3": 1065,
+          "4": 1065
+        },
+        "preferer_manuel": false
+      },
+      {
+        "entity_id": "person.camille",
+        "nom": "Camille",
+        "capteur_distance": "sensor.maison_distance_avec_camille",
+        "rayon_km": 19
+      }
+    ],
+    "delai_absence_min": 30,
+    "interrupteurs": [
+      {
+        "entity_id": "input_select.simu_interrupteur",
+        "actions": {
+          "Présent forcé": "present_force",
+          "Invité": "invite",
+          "Automatique": "automatique"
+        }
+      }
+    ],
+    "entite_tempo_couleur": "sensor.rte_tempo_couleur_actuelle",
+    "entite_tempo_hc": "binary_sensor.rte_tempo_heures_creuses",
+    "ignorer_tempo": false,
+    "tempo_indisponible_vrai": true,
+    "entite_temp_ext": "sensor.temperature_exterieure",
+    "temp_ext_hysteresis": 0.5,
+    "temp_ext_delai_min": 10,
+    "temp_ext_indisponible_vrai": true,
+    "chute_seuil": 1.5,
+    "chute_gel_min": 15,
+    "ouvertures": {
+      "actif": true,
+      "delai_ouverture_min": 2,
+      "delai_fermeture_min": 1
+    },
+    "solaire": {
+      "actif": true,
+      "source": "injection",
+      "entite_reseau": "sensor.puissance_reseau",
+      "reseau_positif_soutirage": true,
+      "entite_production": "",
+      "facteur_production": 1.0,
+      "entite_consommation": "",
+      "entite_batterie_puissance": "",
+      "entite_batterie_soc": "sensor.batterie_soc",
+      "soc_min": 90,
+      "marge_w": 200,
+      "delai_activation_min": 5,
+      "delai_desactivation_min": 3,
+      "intervalle_activation_min": 1,
+      "repos_min": 5,
+      "autoriser_absent": false,
+      "entite_autorisation": ""
+    },
+    "anticipation": {
+      "historique_jours": 21,
+      "retours_min": 3,
+      "retard_max_min": 60
+    }
+  },
+  "relais": [
+    {
+      "entity_id": "input_boolean.simu_chauffe_eau",
+      "nom": "Chauffe-eau",
+      "valeur_marche": "on",
+      "valeur_arret": "off",
+      "solaire": {
+        "participe": true,
+        "rang": 2,
+        "puissance_w": 2000,
+        "bonus": 0,
+        "consigne_max": 24,
+        "consigne_min": 22,
+        "leve_conditions": false
+      }
+    }
+  ]
+}

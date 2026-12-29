@@ -1,0 +1,21 @@
+{
+  "domain": "chauffage_intelligent",
+  "name": "Chauffage intelligent",
+  "codeowners": [
+    "@rico62510"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/rico62510/ha-chauffage-intelligent",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.19.1",
+  "issue_tracker": "https://github.com/rico62510/ha-chauffage-intelligent/issues"
+}
