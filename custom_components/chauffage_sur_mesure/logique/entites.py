@@ -1,6 +1,6 @@
 """Catalogue des entités créées par l'intégration (0.19.1), pour l'onglet « À propos ».
 
-Chaque entité a un identifiant unique ``chauffage_intelligent_<clé>`` (voir ``entite.py``).
+Chaque entité a un identifiant unique ``chauffage_sur_mesure_<clé>`` (voir ``entite.py``).
 :func:`decrire` retrouve, à partir de la clé, le groupe et le commentaire affichés à côté
 de l'entité. Les entités d'un chauffage, d'un stock ou d'un relais ont une clé qui
 commence par un préfixe (``consigne_``, ``stock_``, ``forcage_``…).

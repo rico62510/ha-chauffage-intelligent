@@ -1,11 +1,15 @@
-"""Constantes de Chauffage intelligent."""
+"""Constantes de Chauffage intelligent sur mesure."""
 from __future__ import annotations
 from .logique.textes import n_
 
-DOMAIN = "chauffage_intelligent"
+DOMAIN = "chauffage_sur_mesure"
 # Rechargement demandé par l'intégration elle-même : le panneau reste en place (0.16.10)
 CLE_RECHARGEMENT = f"{DOMAIN}_rechargement"
-NOM = "Chauffage intelligent"
+NOM = "Chauffage intelligent sur mesure"
+# Nom de l'appareil (préfixe des entités : sensor.chauffage_sur_mesure_…) — 0.22.0
+NOM_APPAREIL = "Chauffage sur mesure"
+# Ancien nom technique (jusqu'à 0.21.0), repris par la migration automatique
+ANCIEN_DOMAINE = "chauffage_intelligent"
 
 # Stockage interne de Home Assistant (dossier .storage, inclus dans les sauvegardes)
 CLE_CONFIGURATION = f"{DOMAIN}.configuration"

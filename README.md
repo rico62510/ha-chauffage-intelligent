@@ -1,6 +1,6 @@
-# Chauffage intelligent
+# Chauffage intelligent sur mesure
 
-Chauffage intelligent optimise le fonctionnement de vos différents systèmes de
+Chauffage intelligent sur mesure optimise le fonctionnement de vos différents systèmes de
 chauffage (poêle à pellets, chaudière fuel ou gaz, pompe à chaleur, radiateurs et
 convecteurs électriques…). Son objectif : faire chauffer, à chaque moment de la
 journée, le système le plus économique, en particulier pour les abonnés Tempo qui
@@ -116,7 +116,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.21.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.22.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -152,16 +152,16 @@ Avec le Marketplace de Home Assistant (2026.11 ou plus récent) :
 1. Faire une sauvegarde de Home Assistant.
 2. Paramètres → Marketplace → **Ajouter depuis un lien** → `rico62510/ha-chauffage-intelligent`
    (type : Intégration). Home Assistant demande de relier un compte GitHub la première fois.
-3. Installer « Chauffage intelligent », puis redémarrer Home Assistant.
-4. Paramètres → Appareils et services → Ajouter une intégration → « Chauffage intelligent ».
+3. Installer « Chauffage intelligent sur mesure », puis redémarrer Home Assistant.
+4. Paramètres → Appareils et services → Ajouter une intégration → « Chauffage intelligent sur mesure ».
 5. Ouvrir le panneau « Chauffage » de la barre latérale pour tout régler
    (ou importer une configuration avec le service
-   `chauffage_intelligent.importer_configuration`).
+   `chauffage_sur_mesure.importer_configuration`).
 
 Chaque nouvelle version publiée sur GitHub est ensuite proposée dans
 Paramètres → Mises à jour, avec ses notes.
 
-Installation manuelle : copier `custom_components/chauffage_intelligent` dans le
+Installation manuelle : copier `custom_components/chauffage_sur_mesure` dans le
 dossier `config/custom_components/` de Home Assistant, puis redémarrer.
 
 ## Contenu du lot 1
@@ -170,7 +170,7 @@ dossier `config/custom_components/` de Home Assistant, puis redémarrer.
 | --- | --- |
 | `logique/` | Cœur de l'intégration, sans dépendance à Home Assistant : modèle de données, plages, modes, algorithme de décision |
 | `coordinateur.py` | Recalcul chaque minute et à chaque changement utile, envoi aux thermostats de ce qui change, réglages manuels, journal |
-| `select.py` | `select.chauffage_intelligent_mode` (Automatique, Présent forcé, Invité, Arrêt) et un sélecteur de modèle par chauffage |
+| `select.py` | `select.chauffage_sur_mesure_mode` (Automatique, Présent forcé, Invité, Arrêt) et un sélecteur de modèle par chauffage |
 | `sensor.py` | Mode effectif, consigne prévue (avec sa raison) et prochaine consigne de chaque chauffage |
 | `services.py` | `definir_mode`, `arreter_invite`, `recalculer`, `annuler_reglage_manuel`, `definir_modele`, `importer_configuration`, `exporter_configuration` |
 | `websocket.py` | API du panneau de configuration |
@@ -181,7 +181,7 @@ dossier `config/custom_components/` de Home Assistant, puis redémarrer.
 | Élément | Rôle |
 | --- | --- |
 | `logique/conditions.py` | Présence (rayon par personne, délai avant Absent), Tempo (grille par chauffage), température extérieure (hystérésis + confirmation), cycles des appareils, chute brutale |
-| `switch.py` | `switch.chauffage_intelligent_ignorer_tempo` |
+| `switch.py` | `switch.chauffage_sur_mesure_ignorer_tempo` |
 | `sensor.py` | + personnes présentes, période Tempo |
 | Panneau | onglet Présence et modes (personnes, délai, interrupteurs physiques), sources Tempo / température extérieure / chute dans Général, conditions et cycles dans chaque chauffage |
 
@@ -206,7 +206,7 @@ Un tableau de bord de test peut regrouper les capteurs simulés.
 | Panneau | onglets Ouvertures et Surplus solaire ; anticipation par personne ; actionneur et préavance par chauffage |
 
 La configuration peut aussi être importée en JSON avec le service
-`chauffage_intelligent.importer_configuration` (exemple : `tests_js/configuration_exemple.json`).
+`chauffage_sur_mesure.importer_configuration` (exemple : `tests_js/configuration_exemple.json`).
 
 ## Contenu du lot 4
 
@@ -218,19 +218,19 @@ La configuration peut aussi être importée en JSON avec le service
 | Service `activer_invite` | mode Invité sur des chauffages choisis, avec consigne et durée (ou heure de fin) |
 | Service `quitter_arret` | retour en Automatique, seulement par un utilisateur identifié |
 | Journal | 200 dernières lignes conservées au redémarrage, filtre par chauffage dans le panneau |
-| Carte `custom:chauffage-intelligent-carte` (v2) | chargée automatiquement, éditeur visuel (crayon) : trois vues (sections de tuiles, frise de la journée type Gantt, liste compacte), entête configurable (dégradé selon le mode, sobre ou absent ; éléments au choix), sections avec titre, moyenne et repli, chauffages renommés et ordonnés, flamme quand le thermostat chauffe (`hvac_action`), cumulus, bouton Arrêt / Sortir d'Arrêt avec confirmation |
+| Carte `custom:chauffage-sur-mesure-carte` (v2) | chargée automatiquement, éditeur visuel (crayon) : trois vues (sections de tuiles, frise de la journée type Gantt, liste compacte), entête configurable (dégradé selon le mode, sobre ou absent ; éléments au choix), sections avec titre, moyenne et repli, chauffages renommés et ordonnés, flamme quand le thermostat chauffe (`hvac_action`), cumulus, bouton Arrêt / Sortir d'Arrêt avec confirmation |
 | Panneau | chaque chauffage signale ce qui manque pour être entièrement configuré (pastille sur l'onglet Chauffages) |
 | Panneau (0.7.0) | présentation des maquettes : palette sombre fixe et police Inter (police système sans Internet), onglets dans l'entête avec saison · Tempo · mode, jour du planning en grand avec l'heure actuelle et plages en cartes, chauffages groupés par pièce Home Assistant (pièce de l'entité, sinon de son appareil), conditions en cartes, grille Tempo en boutons Actif / Coupé |
 | Listes avec recherche (0.7.1) | toute liste déroulante de 8 choix ou plus s'ouvre sur une zone « Rechercher… » intégrée (filtre sans accents ni majuscules, sur le nom et l'identifiant ; flèches, Entrée, Échap) |
 | Actionneur fil pilote (0.7.2) | réglage « Mettre en marche » : par défaut seulement quand la consigne décidée dépasse le hors-gel (une plage à 7 °C laisse le fil pilote en hors-gel, le surplus solaire le passe en confort) ; ou seulement pendant le surplus solaire ; ou dès que le chauffage n'est pas à l'arrêt (ancien comportement) |
 | Listes effaçables (0.8.0) | les listes d'entités facultatives ont un ✕ pour effacer un choix fait par erreur (retour à « — Aucun — ») |
 | Interrupteur général par équipement (0.8.1) | chaque ligne de la cascade a une coche « commandé par « entité d'autorisation » » (cochée par défaut) : l'entité à « off » arrête seulement les équipements cochés, les autres continuent (ex. radiateurs arrêtés l'été, chauffe-eau toujours sur le surplus) |
-| Onglet « À propos » (0.8.2) | synthèse des fonctionnalités, auteur (Eric, avec son assistant Claude), version, lignes de code par langage comptées sur les fichiers installés (commande `chauffage_intelligent/a_propos`), taille de l'installation et version de Home Assistant |
+| Onglet « À propos » (0.8.2) | synthèse des fonctionnalités, auteur (Eric, avec son assistant Claude), version, lignes de code par langage comptées sur les fichiers installés (commande `chauffage_sur_mesure/a_propos`), taille de l'installation et version de Home Assistant |
 
 Carte, exemple (tout est aussi réglable avec l'éditeur visuel) :
 
 ```yaml
-type: custom:chauffage-intelligent-carte
+type: custom:chauffage-sur-mesure-carte
 titre: Chauffage
 vue: sections               # sections | frise | liste
 entete:
@@ -316,7 +316,7 @@ Bilan : stock restant (kg et sacs), consommation du jour et de la saison, moyenn
 des 7 derniers jours complets (moyenne de départ saisie tant qu'il y a moins de
 3 jours mesurés), autonomie et date où le stock sera vide, quantité à commander
 pour finir la saison, coût de la saison. Capteurs créés par stock :
-`sensor.chauffage_intelligent_<stock>_restant` (bilan complet en attributs),
+`sensor.chauffage_sur_mesure_<stock>_restant` (bilan complet en attributs),
 `…_autonomie`, `…_a_commander`, `…_consommation_du_jour`, `…_cout_de_la_saison`.
 La carte affiche le stock dans son entête (élément « stock »).
 
@@ -359,7 +359,7 @@ en attributs), coût du rattrapage en heures creuses du mois. La carte affiche
 - **Vue « Coûts »** de la carte (`vue: couts`, `couts: { periode: 7j | 31j | 12m }`) :
   histogramme empilé par poste (électricité des chauffages, chaque stock, chauffe-eau
   en heures creuses), gain solaire en vert sous l'axe, coût net de la période,
-  écart avec la période précédente. Commande `chauffage_intelligent/couts`.
+  écart avec la période précédente. Commande `chauffage_sur_mesure/couts`.
 
 ## Prévision solaire calibrée et mode vacances (version 0.12.0)
 
@@ -429,7 +429,7 @@ Le journal trace chaque décision (« Radiateur salon activé … — Cumulus sa
 * **batterie tampon** : au-dessus de 85 % de charge (réglable, 0 = désactivé), un
   déficit jusqu'à 1 500 W est pris sur la batterie pendant au plus 15 min d'affilée
   au lieu de couper un équipement ; sous le seuil « Rien sous » tout reste coupé ;
-* commande WebSocket ``chauffage_intelligent/modifier`` (``chemin`` + ``valeurs``) :
+* commande WebSocket ``chauffage_sur_mesure/modifier`` (``chemin`` + ``valeurs``) :
   modifie une partie de la configuration sans la renvoyer entière.
 
 Rejeu des relevés du 22/12 (11 h 40 → 12 h 15, ciel très changeant) : en 0.12, le
@@ -495,10 +495,42 @@ courbe 15 min non historisée) et « Précision prévision solaire » (%, diagno
 
 **Enregistreur d'analyse** — onglet À propos. Une ligne par minute : production, consommation,
 batterie W et %, surplus instantané et lissé, déficit lissé, équipements actifs, prix du kWh,
-mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage_intelligent.enregistreur`,
+mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage_sur_mesure.enregistreur`,
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
-`chauffage_intelligent/exporter` (administrateur).
+`chauffage_sur_mesure/exporter` (administrateur).
+
+## Nouveau nom : Chauffage intelligent sur mesure (version 0.22.0)
+
+D'autres intégrations publiées s'appellent déjà « Chauffage intelligent » et utilisent le même
+nom technique (`chauffage_intelligent`) : installées ensemble, l'une écraserait l'autre.
+L'intégration s'appelle donc désormais **Chauffage intelligent sur mesure**, nom technique
+**`chauffage_sur_mesure`**.
+
+Si vous utilisiez la version 0.21.0 ou antérieure :
+
+1. Faites une sauvegarde de Home Assistant.
+2. Installez la mise à jour depuis le Marketplace, puis redémarrez.
+3. Paramètres → Appareils et services → **Ajouter une intégration** →
+   « Chauffage intelligent sur mesure ».
+
+La reprise est automatique : l'ancienne intégration est arrêtée, ses réglages, son journal et
+ses historiques sont copiés, ses entités passent à la nouvelle **en gardant leurs identifiants**
+(`sensor.chauffage_intelligent_…`) — historique, statistiques, cartes et automatisations
+continuent de fonctionner —, l'appareil garde sa pièce, puis l'ancienne entrée est supprimée.
+Une notification résume l'opération. Les anciens fichiers restent dans `.storage` comme copie
+de secours.
+
+Deux choses restent à faire à la main :
+- dans vos automatisations et scripts, remplacer les actions `chauffage_intelligent.…` par
+  `chauffage_sur_mesure.…` (par exemple `chauffage_sur_mesure.definir_mode`) ;
+- supprimer l'ancien dossier `custom_components/chauffage_intelligent` s'il est encore présent
+  (il ne sert plus à rien).
+
+L'ancienne carte (`custom:chauffage-intelligent-carte`) reste reconnue ; la nouvelle s'appelle
+`custom:chauffage-sur-mesure-carte`. Le panneau de la barre latérale est maintenant à
+l'adresse `/chauffage-sur-mesure`. Sur une nouvelle installation, les entités commencent par
+`chauffage_sur_mesure_` (par exemple `select.chauffage_sur_mesure_mode`).
 
 ## Multilingue (version 0.21.0)
 
@@ -578,7 +610,7 @@ utilisateurs**). Chaque profil ajoute des droits au précédent :
 * Les administrateurs de Home Assistant sont toujours Administrateur. Les utilisateurs non
   listés prennent le profil par défaut (Utilisateur : comportement d'avant la 0.19.0).
 * Les droits sont vérifiés par l'intégration à chaque commande du panneau et de la carte,
-  à chaque service (`chauffage_intelligent.definir_mode`…) et sur les sélecteurs et
+  à chaque service (`chauffage_sur_mesure.definir_mode`…) et sur les sélecteurs et
   interrupteurs de l'intégration. Un gestionnaire qui enregistre ne change que les
   plannings, saisons et modèles, quoi que le navigateur envoie.
 * Une automatisation ou un script (appel sans utilisateur) n'est jamais limité.
@@ -612,7 +644,7 @@ utilisateurs**). Chaque profil ajoute des droits au précédent :
 
 ## Commande « modifier » : éléments de liste (version 0.18.4)
 
-* La commande websocket `chauffage_intelligent/modifier` accepte, dans son chemin, un
+* La commande websocket `chauffage_sur_mesure/modifier` accepte, dans son chemin, un
   élément de liste désigné par son `id`, son `entity_id` ou son rang, par exemple
   `stocks.pellets.consommateurs.sensor.etat_du_poele` : un réglage d'un stock, d'un
   chauffage ou d'un relais se change sans renvoyer toute la configuration.
@@ -685,7 +717,7 @@ utilisateurs**). Chaque profil ajoute des droits au précédent :
 * **Machine à billes** sous l'armoire : la bille du chauffage choisi (clic sur son nom)
   roule jusqu'au portillon de la condition qui coupe, puis tombe dans son bac. Les
   animations s'arrêtent si l'appareil demande de réduire les animations.
-* Le panneau accepte les liens directs : `/chauffage-intelligent?onglet=chauffages&chauffage=climate.x&rubrique=tempo`.
+* Le panneau accepte les liens directs : `/chauffage-sur-mesure?onglet=chauffages&chauffage=climate.x&rubrique=tempo`.
 * Chaque décision indique l'étape de la chaîne qui l'a donnée (`etape`).
 
 ## Couleur de l'électricité du chauffage (version 0.16.11)
@@ -842,8 +874,8 @@ et désactivé pendant le calcul.
   pièce ; un clic ouvre les courbes du moment (température de la pièce, consigne, extérieur,
   puissance des chauffages, zone ombrée de l'ouverture), tirées du détail 5 min (31 jours).
 
-Commandes websocket (administrateur) : `chauffage_intelligent/analyse` (`debut`, `fin` en
-heure locale, `reference`) et `chauffage_intelligent/analyse_evenement` (`evenement`).
+Commandes websocket (administrateur) : `chauffage_sur_mesure/analyse` (`debut`, `fin` en
+heure locale, `reference`) et `chauffage_sur_mesure/analyse_evenement` (`evenement`).
 
 Limites connues : le poêle n'a pas de mesure de puissance (ses ouvertures ne sont pas
 chiffrées, sa chaleur vient du stock de pellets) ; le modèle ignore les apports gratuits,
@@ -871,8 +903,8 @@ ni les heures creuses (onglet Surplus solaire › Chauffe-eau › Forçage).
 * Énergie comptée à part dans les coûts : poste « Chauffe-eau forcé ».
 * Commandes : bouton du panneau (animé pendant l'appel), interrupteur « Forçage <nom> »
   par relais (allumer = durée proposée ; attributs `fin`, `restant_min`), actions
-  `chauffage_intelligent.forcer_chauffe` (`entity_id`, `duree` en min) et
-  `chauffage_intelligent.annuler_forcage`.
+  `chauffage_sur_mesure.forcer_chauffe` (`entity_id`, `duree` en min) et
+  `chauffage_sur_mesure.annuler_forcage`.
 
 ## Pièces (version 0.14.2)
 
@@ -901,8 +933,8 @@ Deux sortes de kWh : *achetés* (électricité du réseau hors solaire, combusti
 
 | Niveau | Contenu | Durée | Fichier |
 |---|---|---|---|
-| Détail 5 min par pièce | température, consigne appliquée, puissance électrique, fenêtre, source de la consigne | 31 jours | `.storage/chauffage_intelligent.detail` |
-| Bilan horaire | par pièce : températures, consigne prévue et appliquée, kWh électriques, solaires, achetés, chaleur, minutes de chauffe / fenêtre / réglage manuel, € ; maison : extérieur, mode, Tempo, heures creuses, combustibles en kWh | 5 ans | `.storage/chauffage_intelligent.bilan` |
+| Détail 5 min par pièce | température, consigne appliquée, puissance électrique, fenêtre, source de la consigne | 31 jours | `.storage/chauffage_sur_mesure.detail` |
+| Bilan horaire | par pièce : températures, consigne prévue et appliquée, kWh électriques, solaires, achetés, chaleur, minutes de chauffe / fenêtre / réglage manuel, € ; maison : extérieur, mode, Tempo, heures creuses, combustibles en kWh | 5 ans | `.storage/chauffage_sur_mesure.bilan` |
 | Bilan journalier | totaux, degrés-jours (base 18 °C), température intérieure pondérée par la surface | 5 ans | idem |
 | Événements | fenêtres ouvertes (températures début / fin), réglages manuels (consigne et consigne prévue), changements de mode | 5 ans | idem |
 
@@ -910,7 +942,7 @@ Source de la consigne : planning, manuelle, absence, ouverture, solaire, arrêt.
 Réglages : onglet Énergie › « Maison et bilan » (surface habitable, surface et rendement
 de chaque pièce, énergie et rendement des pellets et du fuel, durées gardées).
 Écriture des fichiers au plus tous les quarts d'heure (détail : 30 min), et à l'arrêt de
-Home Assistant. Commande websocket `chauffage_intelligent/bilan` (administrateur).
+Home Assistant. Commande websocket `chauffage_sur_mesure/bilan` (administrateur).
 
 **Calcul à la demande** : les boutons d'action longue sont désactivés et animés (roue,
 libellé d'attente) jusqu'à la réponse ; un second clic est ignoré.

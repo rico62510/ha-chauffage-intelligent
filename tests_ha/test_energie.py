@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 
-from custom_components.chauffage_intelligent.const import DOMAIN
+from custom_components.chauffage_sur_mesure.const import DOMAIN
 from homeassistant.core import HomeAssistant
 
 from .test_integration import POELE
@@ -43,15 +43,15 @@ async def test_stock_de_pellets_consomme_par_le_poele(hass: HomeAssistant, hass_
     assert bilan["consomme_jour"] == pytest.approx(2.0, abs=0.1)
     assert bilan["restant"] == pytest.approx(150 - 10 - 2, abs=0.1)
     assert bilan["moyenne_jour"] == 12 and bilan["moyenne_estimee"]
-    restant = hass.states.get("sensor.chauffage_intelligent_pellets_restant")
+    restant = hass.states.get("sensor.chauffage_sur_mesure_pellets_restant")
     assert restant is not None and float(restant.state) == pytest.approx(138, abs=0.1)
     assert restant.attributes["unite"] == "kg"
     # 0.13.2 : valeurs publiées au pas de 0,1 ; les valeurs qui bougent sans cesse ne sont
     # plus des attributs (chaque changement d'attribut écrit une ligne d'historique)
     assert "consomme_jour" not in restant.attributes and "cout_saison" not in restant.attributes
-    conso = float(hass.states.get("sensor.chauffage_intelligent_pellets_consommation_du_jour").state)
+    conso = float(hass.states.get("sensor.chauffage_sur_mesure_pellets_consommation_du_jour").state)
     assert conso == pytest.approx(round(conso, 1))
-    assert hass.states.get("sensor.chauffage_intelligent_pellets_cout_de_la_saison").state == str(round(12 * 0.4, 2))
+    assert hass.states.get("sensor.chauffage_sur_mesure_pellets_cout_de_la_saison").state == str(round(12 * 0.4, 2))
     await client.send_json_auto_id({"type": f"{DOMAIN}/lire"})
     reponse = await client.receive_json()
     assert reponse["result"]["stocks"][0]["id"] == "pellets"
@@ -115,7 +115,7 @@ async def test_gain_du_surplus_solaire_au_prix_tempo(hass: HomeAssistant, hass_s
     assert jour["solaire_kwh"] == pytest.approx(2.0, abs=0.1)
     assert jour["solaire_eur"] == pytest.approx(0.30, abs=0.02)
     assert coordinateur.infos_solaire()["prix_kwh"] == 0.15
-    gain = hass.states.get("sensor.chauffage_intelligent_solar_savings_today")  # banc de test en anglais
+    gain = hass.states.get("sensor.chauffage_sur_mesure_solar_savings_today")  # banc de test en anglais
     assert gain is not None and float(gain.state) == pytest.approx(0.30, abs=0.02)
     assert gain.attributes["equipements"][0]["entity_id"] == "switch.chauffe_eau"
 
@@ -162,7 +162,7 @@ async def test_cout_reel_avec_batterie_et_solaire(hass: HomeAssistant, hass_stor
     hass.states.async_set("sensor.batterie_w", "-1500", unite)
     hass.states.async_set("sensor.pv_w", "500", unite)
     hass.states.async_set("sensor.reseau_w", "0", unite)
-    hass_storage["chauffage_intelligent.etat"] = {"version": 1, "key": "chauffage_intelligent.etat",
+    hass_storage["chauffage_sur_mesure.etat"] = {"version": 1, "key": "chauffage_sur_mesure.etat",
                                                   "data": {"origine": {"stock_kwh": 8, "prix_stock": 0.13}}}
     entree = await demarrer(hass, hass_storage, config)
     coordinateur = entree.runtime_data
@@ -334,8 +334,8 @@ async def test_bilan_energetique_heure_et_evenements(hass: HomeAssistant, hass_s
     assert diagnostics
     # Sauvegarde différée : le fichier du bilan est écrit (au plus tous les quarts d'heure)
     await avancer(hass, freezer, 10)
-    assert "chauffage_intelligent.bilan" in hass_storage
-    assert hass_storage["chauffage_intelligent.bilan"]["data"]["heures"]
+    assert "chauffage_sur_mesure.bilan" in hass_storage
+    assert hass_storage["chauffage_sur_mesure.bilan"]["data"]["heures"]
 
 
 async def test_zone_de_poele_chauffe_pendant_sa_demande(hass: HomeAssistant, hass_storage, freezer):

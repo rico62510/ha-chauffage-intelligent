@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 
-from custom_components.chauffage_intelligent.const import DOMAIN
+from custom_components.chauffage_sur_mesure.const import DOMAIN
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
@@ -28,7 +28,7 @@ async def test_profils_appliques(hass: HomeAssistant, hass_storage, hass_ws_clie
     entree = await demarrer(hass, hass_storage)
     coordinateur = entree.runtime_data
     panneaux = hass.data["frontend_panels"]
-    assert panneaux["chauffage-intelligent"].require_admin  # défaut : panneau réservé aux admins
+    assert panneaux["chauffage-sur-mesure"].require_admin  # défaut : panneau réservé aux admins
 
     admin = await hass_ws_client(hass)
     invite = await hass_ws_client(hass, hass_read_only_access_token)
@@ -73,7 +73,7 @@ async def test_profils_appliques(hass: HomeAssistant, hass_storage, hass_ws_clie
     # Profil « Gestionnaire » : panneau visible des non-admins, seuls les plannings sont enregistrés
     config["droits"]["utilisateurs"][uid] = "gestionnaire"
     assert (await _envoyer(admin, {"type": f"{DOMAIN}/enregistrer", "configuration": config}))["success"]
-    assert not panneaux["chauffage-intelligent"].require_admin
+    assert not panneaux["chauffage-sur-mesure"].require_admin
     lu = await _envoyer(invite, {"type": f"{DOMAIN}/lire"})
     assert lu["success"] and lu["result"]["droits"]["plannings"] and not lu["result"]["droits"]["reglages"]
     proposee = lu["result"]["configuration"]
@@ -91,4 +91,4 @@ async def test_profils_appliques(hass: HomeAssistant, hass_storage, hass_ws_clie
     # Retour au défaut : le panneau redevient réservé aux administrateurs, sans être retiré
     config["droits"] = {"defaut": "utilisateur", "utilisateurs": {}}
     assert (await _envoyer(admin, {"type": f"{DOMAIN}/enregistrer", "configuration": config}))["success"]
-    assert panneaux["chauffage-intelligent"].require_admin
+    assert panneaux["chauffage-sur-mesure"].require_admin

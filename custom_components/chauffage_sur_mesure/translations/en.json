@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Chauffage intelligent",
-        "description": "Adds heating management. Schedules, templates and heaters are then set in the integration's panel."
+        "title": "Chauffage intelligent sur mesure",
+        "description": "Adds heating management. Schedules, templates and heaters are then set in the integration's panel. If the former \"Chauffage intelligent\" integration (version 0.21 or earlier) is installed, its settings, history and entities are taken over automatically."
       }
     },
     "abort": {
-      "single_instance_allowed": "Chauffage intelligent is already configured."
+      "single_instance_allowed": "Chauffage intelligent sur mesure is already configured."
     }
   },
   "entity": {

@@ -1,4 +1,4 @@
-# Chauffage intelligent — documentation technique
+# Chauffage intelligent sur mesure — documentation technique
 
 Ce document explique comment le code est organisé et comment il fonctionne.
 Il complète le cahier des charges (le « quoi ») par le « comment ». Il est mis
@@ -20,7 +20,7 @@ Il complète le cahier des charges (le « quoi ») par le « comment ». Il est 
 Home Assistant
  ├─ thermostats (climate.*), saison, Tempo, température
  │  extérieure, personnes, distances, interrupteurs      ← lus
- └─ custom_components/chauffage_intelligent
+ └─ custom_components/chauffage_sur_mesure
      ├─ logique/            cœur, sans Home Assistant (testable seul)
      │   ├─ modeles.py      données : Plage, Planning, Programme, Modele, Chauffage, Reglages
      │   ├─ planning.py     plages : validation, plage en cours, prochaine consigne
@@ -99,7 +99,7 @@ Les heures sont des minutes depuis minuit (0 à 1439).
 7. **Envoi** : `Coordinateur._appliquer()` compare à l'état du thermostat et
    n'envoie que ce qui change (mode, puis consigne 2 s plus tard). Une erreur
    est journalisée sans bloquer les autres chauffages.
-8. **Publication** : signal `chauffage_intelligent_mise_a_jour` → les entités
+8. **Publication** : signal `chauffage_sur_mesure_mise_a_jour` → les entités
    se mettent à jour.
 
 ## Réglages faits à la main
@@ -120,30 +120,30 @@ Un changement de mode demandé efface les réglages manuels.
 Deux fichiers dans le stockage interne de Home Assistant (inclus dans les
 sauvegardes) :
 
-* `chauffage_intelligent.configuration` : configuration complète ;
-* `chauffage_intelligent.etat` : modes en cours, réglages manuels et heures
+* `chauffage_sur_mesure.configuration` : configuration complète ;
+* `chauffage_sur_mesure.etat` : modes en cours, réglages manuels et heures
   de retour enregistrées (anticipation), repris au redémarrage ;
-* `chauffage_intelligent.journal` : 200 dernières lignes du journal (lot 4),
+* `chauffage_sur_mesure.journal` : 200 dernières lignes du journal (lot 4),
   écrites au plus toutes les 15 s (`async_delay_save`).
 
 ## Entités, services et API
 
 | Type | Identifiant | Rôle |
 | --- | --- | --- |
-| select | `select.chauffage_intelligent_mode` | Automatique, Présent forcé, Invité, Arrêt |
-| select | `select.chauffage_intelligent_<chauffage>_modele` | modèle actif |
-| sensor | `sensor.chauffage_intelligent_mode_effectif` | Arrêt, Absent ou Présent |
+| select | `select.chauffage_sur_mesure_mode` | Automatique, Présent forcé, Invité, Arrêt |
+| select | `select.chauffage_sur_mesure_<chauffage>_modele` | modèle actif |
+| sensor | `sensor.chauffage_sur_mesure_mode_effectif` | Arrêt, Absent ou Présent |
 | sensor | `…_consigne_prevue` / `…_prochaine_consigne` | par chauffage |
-| sensor | `sensor.chauffage_intelligent_personnes_presentes` | nombre de personnes dans leur rayon, détail en attributs |
-| sensor | `sensor.chauffage_intelligent_periode_tempo` | « rouge HP »… tel que compris par l'intégration |
-| switch | `switch.chauffage_intelligent_ignorer_tempo` | ignore Tempo pour tous les chauffages |
-| sensor | `sensor.chauffage_intelligent_surplus_solaire` | surplus en W, déficit, détail, équipements activés |
-| service | `chauffage_intelligent.definir_mode`, etc. | voir `services.yaml` |
-| sensor | `sensor.chauffage_intelligent_temperature_moyenne` | moyenne (arrondie au dixième) des chauffages gérés, en service, donnant une température |
-| sensor | `sensor.chauffage_intelligent_fin_du_mode_invite` | horodatage de fin du mode Invité |
-| binary_sensor | `binary_sensor.chauffage_intelligent_presence_globale` | présence de la maison, présents en attributs |
-| WebSocket | `chauffage_intelligent/lire`, `/enregistrer` | panneau (enregistrer : administrateurs) |
-| WebSocket | `chauffage_intelligent/carte` | carte du tableau de bord, lecture seule, tout utilisateur connecté |
+| sensor | `sensor.chauffage_sur_mesure_personnes_presentes` | nombre de personnes dans leur rayon, détail en attributs |
+| sensor | `sensor.chauffage_sur_mesure_periode_tempo` | « rouge HP »… tel que compris par l'intégration |
+| switch | `switch.chauffage_sur_mesure_ignorer_tempo` | ignore Tempo pour tous les chauffages |
+| sensor | `sensor.chauffage_sur_mesure_surplus_solaire` | surplus en W, déficit, détail, équipements activés |
+| service | `chauffage_sur_mesure.definir_mode`, etc. | voir `services.yaml` |
+| sensor | `sensor.chauffage_sur_mesure_temperature_moyenne` | moyenne (arrondie au dixième) des chauffages gérés, en service, donnant une température |
+| sensor | `sensor.chauffage_sur_mesure_fin_du_mode_invite` | horodatage de fin du mode Invité |
+| binary_sensor | `binary_sensor.chauffage_sur_mesure_presence_globale` | présence de la maison, présents en attributs |
+| WebSocket | `chauffage_sur_mesure/lire`, `/enregistrer` | panneau (enregistrer : administrateurs) |
+| WebSocket | `chauffage_sur_mesure/carte` | carte du tableau de bord, lecture seule, tout utilisateur connecté |
 
 Mode Invité par service (`activer_invite`) : la consigne passée est gardée
 dans l'état des modes (`invite_consigne`) et prime sur la consigne Invité du
@@ -175,13 +175,13 @@ chaude »), `rattrapage_hc` et `eligible_cascade`. Le coordinateur compte avant
 la cascade (`_compter_chauffe_relais`), retire le relais plafonné de la cascade,
 le met en marche pendant les heures creuses tant que la durée n'est pas atteinte,
 programme un recalcul à l'heure où elle le sera, et conserve les compteurs dans
-`chauffage_intelligent.etat` (`compteurs`, écriture regroupée toutes les 60 s).
+`chauffage_sur_mesure.etat` (`compteurs`, écriture regroupée toutes les 60 s).
 
 ## Carte du tableau de bord
 
-`frontend/carte.js` (composant `chauffage-intelligent-carte`) est ajouté à
+`frontend/carte.js` (composant `chauffage-sur-mesure-carte`) est ajouté à
 tous les tableaux de bord par `frontend.add_extra_js_url` (adresse avec la
-version, pour éviter le cache). Elle lit `chauffage_intelligent/carte` au
+version, pour éviter le cache). Elle lit `chauffage_sur_mesure/carte` au
 chargement, 0,5 s après tout changement d'une entité de l'intégration ou d'un
 thermostat affiché, et toutes les 30 s (minuteur Invité). Ses actions
 appellent les services avec l'utilisateur connecté. Couleurs : variables du
@@ -194,7 +194,7 @@ durée quotidienne ; `_sections()` applique sections, noms et ordre, puis ajoute
 `plages` (`aujourdhui` / `demain` : liste `[minute de début, consigne]`, ou
 `null` sans planning, calculée par `planning_du_jour`). La vue frise lit
 `history/history_during_period` (au plus toutes les 5 min) et reconstruit les
-périodes de chauffe. L'éditeur `chauffage-intelligent-carte-editeur` émet
+périodes de chauffe. L'éditeur `chauffage-sur-mesure-carte-editeur` émet
 `config-changed`.
 
 ## Tests

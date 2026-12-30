@@ -1,10 +1,10 @@
 /*
- * Carte du tableau de bord « Chauffage intelligent » (v2, version 0.6.0).
+ * Carte du tableau de bord « Chauffage intelligent sur mesure » (v2, version 0.6.0).
  *
  * Composant web sans dépendance, chargé automatiquement par l'intégration sur
  * tous les tableaux de bord. Trois vues, une seule configuration :
  *
- *   type: custom:chauffage-intelligent-carte
+ *   type: custom:chauffage-sur-mesure-carte
  *   titre: Chauffage
  *   vue: sections            # sections | frise | liste
  *   entete:
@@ -25,15 +25,15 @@
  * Sans « sections », tous les chauffages gérés sont dans une seule section.
  * Anciennes options reprises : chauffages (liste), afficher_raison, afficher_prochaine.
  *
- * Données : commande WebSocket « chauffage_intelligent/carte » (lecture seule,
+ * Données : commande WebSocket « chauffage_sur_mesure/carte » (lecture seule,
  * tout utilisateur connecté) ; la frise lit en plus l'historique de Home
  * Assistant (attribut hvac_action des thermostats, état des relais).
  * Actions : services de l'intégration, avec l'utilisateur connecté.
  * Couleurs : variables du thème Home Assistant, plus les teintes chaudes de la carte.
- * Configuration visuelle : éditeur « chauffage-intelligent-carte-editeur » (crayon).
+ * Configuration visuelle : éditeur « chauffage-sur-mesure-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.21.0";
+const VERSION_CARTE = "0.22.0";
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
@@ -44,16 +44,16 @@ const VERSION_CARTE = "0.21.0";
  */
 function rechargerSiPerime(installee, chargee, permis = true) {
   if (!installee || installee === chargee || !permis) return false;
-  const cle = `chauffage_intelligent_rechargement_${installee}`;
+  const cle = `chauffage_sur_mesure_rechargement_${installee}`;
   try {
     if (window.sessionStorage.getItem(cle)) return false;
     window.sessionStorage.setItem(cle, "1");
   } catch (_erreur) {
     return false; // stockage refusé : on laisse le bandeau d'avertissement
   }
-  console.info(`Chauffage intelligent : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
+  console.info(`Chauffage intelligent sur mesure : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
   // Point d'accroche pour les tests (jsdom ne sait pas recharger une page)
-  (window.chauffageIntelligentRecharger || (() => window.location.reload()))();
+  (window.chauffageSurMesureRecharger || (() => window.location.reload()))();
   return true;
 }
 /**
@@ -66,7 +66,7 @@ function rechargerSiPerime(installee, chargee, permis = true) {
  * Les catalogues sont chargés une fois par page et partagés par la carte et le panneau.
  */
 const LANGUES = ["fr", "en", "de", "nl", "es", "it"];
-const TEXTES = (window.__chauffageIntelligentTextes ??= { langue: "fr", locale: "fr-FR", catalogues: {} });
+const TEXTES = (window.__chauffageSurMesureTextes ??= { langue: "fr", locale: "fr-FR", catalogues: {} });
 
 function langueDe(hass) {
   const brute = String(hass?.locale?.language || hass?.language || "fr");
@@ -78,7 +78,7 @@ function langueDe(hass) {
 async function chargerLangue(hass, version) {
   const { langue, locale } = langueDe(hass);
   if (langue !== "fr" && !TEXTES.catalogues[langue]) {
-    TEXTES.catalogues[langue] = fetch(`/chauffage_intelligent_static/langues/${langue}.json?v=${version}`)
+    TEXTES.catalogues[langue] = fetch(`/chauffage_sur_mesure_static/langues/${langue}.json?v=${version}`)
       .then((r) => (r.ok ? r.json() : {}))
       .catch(() => ({}));
   }
@@ -110,7 +110,7 @@ function traduitPaires(liste) {
     },
   });
 }
-const DOMAINE = "chauffage_intelligent";
+const DOMAINE = "chauffage_sur_mesure";
 
 const LIBELLES_EFFECTIFS = traduit({ arret: n_("Arrêt"), absent: n_("Absent"), present: n_("Présent") });
 const LIBELLES_MODES = traduit({ automatique: n_("Automatique"), present_force: n_("Présent forcé"), invite: n_("Invité"), arret: n_("Arrêt") });
@@ -137,7 +137,7 @@ const AIGUILLAGE = traduit({ invite: n_("Invité"), absent: n_("Absent"), manuel
 const VOYANTS = { mode: "#D9483B", fenetre: "#D9483B", service: "#D9483B", planning: "#D9483B",
   tempo: "#E8833A", exterieur: "#E8833A", saison: "#E8833A", plage: "#E8833A",
   manuel: "#F2B33D", invite: "#6FA8DC", absent: "#6FA8DC", consigne: "#6FCF7A" };
-const CHEMIN_PANNEAU = "/chauffage-intelligent";
+const CHEMIN_PANNEAU = "/chauffage-sur-mesure";
 const PERIODES_COUTS = traduitPaires([["7j", n_("7 jours")], ["31j", n_("31 jours")], ["12m", n_("12 mois")]]);
 // Couleurs des postes de coût (vue « Coûts ») ; les stocks prennent les teintes suivantes
 // 0.16.11 : électricité du chauffage en framboise (l'orange se confondait avec le brun des pellets)
@@ -223,7 +223,7 @@ function teinte(t) {
   return t >= 22 ? "#5A3324" : t >= 21 ? "#4F3428" : t >= 20 ? "#45372B" : t >= 19 ? "#2E3D5E" : t >= 17 ? "#28395C" : "#22304C";
 }
 
-class ChauffageIntelligentCarte extends HTMLElement {
+class ChauffageSurMesureCarte extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -250,7 +250,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
   }
 
   static getConfigElement() {
-    return document.createElement("chauffage-intelligent-carte-editeur");
+    return document.createElement("chauffage-sur-mesure-carte-editeur");
   }
 
   getCardSize() {
@@ -307,7 +307,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
       this._erreur = null;
       if (rechargerSiPerime(this._donnees.version, VERSION_CARTE)) return;
     } catch (erreur) {
-      this._erreur = erreur?.message || tr("Intégration Chauffage intelligent indisponible");
+      this._erreur = erreur?.message || tr("Intégration Chauffage intelligent sur mesure indisponible");
     }
     this._memoriserSuivies();
     if (this._config.vue === "frise") this._lireHistorique();
@@ -1091,9 +1091,9 @@ button.mode.actif { background:#FF8A3D; color:#1A0F06; }
 
 /**
  * Éditeur visuel de la carte (crayon dans Home Assistant).
- * Les chauffages proposés viennent de la commande « chauffage_intelligent/carte ».
+ * Les chauffages proposés viennent de la commande « chauffage_sur_mesure/carte ».
  */
-class ChauffageIntelligentCarteEditeur extends HTMLElement {
+class ChauffageSurMesureCarteEditeur extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -1126,7 +1126,7 @@ class ChauffageIntelligentCarteEditeur extends HTMLElement {
   /** Publie la configuration : Home Assistant met l'aperçu et le YAML à jour. */
   _publier() {
     const c = this._config;
-    const sortie = { type: this._brut?.type || "custom:chauffage-intelligent-carte", titre: c.titre ?? "Chauffage", vue: c.vue,
+    const sortie = { type: this._brut?.type || "custom:chauffage-sur-mesure-carte", titre: c.titre ?? "Chauffage", vue: c.vue,
       entete: c.entete, tuile: c.tuile, frise: c.frise, couts: c.couts, autres: c.autres };
     if (c.exclus.length) sortie.exclus = c.exclus;
     if (c.sections.length) {
@@ -1246,17 +1246,22 @@ class ChauffageIntelligentCarteEditeur extends HTMLElement {
 }
 
 // Déclarations protégées : le script peut être chargé deux fois (cache du navigateur).
-if (!customElements.get("chauffage-intelligent-carte-editeur")) {
-  customElements.define("chauffage-intelligent-carte-editeur", ChauffageIntelligentCarteEditeur);
+if (!customElements.get("chauffage-sur-mesure-carte-editeur")) {
+  customElements.define("chauffage-sur-mesure-carte-editeur", ChauffageSurMesureCarteEditeur);
 }
-if (!customElements.get("chauffage-intelligent-carte")) {
-  customElements.define("chauffage-intelligent-carte", ChauffageIntelligentCarte);
+if (!customElements.get("chauffage-sur-mesure-carte")) {
+  customElements.define("chauffage-sur-mesure-carte", ChauffageSurMesureCarte);
   window.customCards = window.customCards || [];
   window.customCards.push({
-    type: "chauffage-intelligent-carte",
-    name: "Chauffage intelligent",
+    type: "chauffage-sur-mesure-carte",
+    name: "Chauffage intelligent sur mesure",
     description: "Mode, Tempo, presence, heating sections, daily timeline, costs, relay view.",
     preview: true,
   });
-  console.info(`Chauffage intelligent : carte ${VERSION_CARTE} chargée`);
+  console.info(`Chauffage intelligent sur mesure : carte ${VERSION_CARTE} chargée`);
+}
+// 0.22.0 : l'ancien nom de la carte (avant le renommage de l'intégration) reste reconnu,
+// pour que les tableaux de bord existants (custom:chauffage-intelligent-carte) continuent d'afficher la carte.
+if (!customElements.get("chauffage-intelligent-carte")) {
+  customElements.define("chauffage-intelligent-carte", class extends ChauffageSurMesureCarte {});
 }

@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 import pytest
 
-from custom_components.chauffage_intelligent.logique.textes import definir_langue
+from custom_components.chauffage_sur_mesure.logique.textes import definir_langue
 
 
 @pytest.fixture(autouse=True)
 def messages_en_francais():
-    with patch("custom_components.chauffage_intelligent.code_langue", return_value="fr"):
+    with patch("custom_components.chauffage_sur_mesure.code_langue", return_value="fr"):
         yield
     definir_langue("fr", {})

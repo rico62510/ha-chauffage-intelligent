@@ -13,12 +13,12 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.chauffage_intelligent import coordinateur as module_coordinateur
+from custom_components.chauffage_sur_mesure import coordinateur as module_coordinateur
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-DOMAIN = "chauffage_intelligent"
+DOMAIN = "chauffage_sur_mesure"
 POELE = "climate.poele_salon"
 
 
@@ -59,7 +59,7 @@ async def demarrer(hass: HomeAssistant, hass_storage) -> MockConfigEntry:
         {"temperature": 15, "hvac_modes": ["heat", "off"], "min_temp": 10,
          "max_temp": 40, "target_temp_step": 0.5},
     )
-    entree = MockConfigEntry(domain=DOMAIN, title="Chauffage intelligent")
+    entree = MockConfigEntry(domain=DOMAIN, title="Chauffage intelligent sur mesure")
     entree.add_to_hass(hass)
     with patch.object(module_coordinateur, "DELAI_ENTRE_COMMANDES_S", 0):
         assert await hass.config_entries.async_setup(entree.entry_id)
@@ -77,13 +77,13 @@ async def test_planning_applique_et_mode_arret_verrouille(
 
     # Lundi 07h00 : plage de 06h30 à 20 °C
     assert appels_temp and appels_temp[-1].data["temperature"] == 20
-    assert hass.states.get("sensor.chauffage_intelligent_effective_mode").state == "Présent"
+    assert hass.states.get("sensor.chauffage_sur_mesure_effective_mode").state == "Présent"
 
     # Mode Arrêt par un utilisateur
     with patch.object(module_coordinateur, "DELAI_ENTRE_COMMANDES_S", 0):
         await hass.services.async_call(
             "select", "select_option",
-            {"entity_id": "select.chauffage_intelligent_mode", "option": "Arrêt"},
+            {"entity_id": "select.chauffage_sur_mesure_mode", "option": "Arrêt"},
             blocking=True, context=Context(user_id=hass_admin_user.id),
         )
         await hass.async_block_till_done()
@@ -94,7 +94,7 @@ async def test_planning_applique_et_mode_arret_verrouille(
         await hass.services.async_call(
             DOMAIN, "definir_mode", {"mode": "automatique"}, blocking=True, context=Context()
         )
-    assert hass.states.get("select.chauffage_intelligent_mode").state == "Arrêt"
+    assert hass.states.get("select.chauffage_sur_mesure_mode").state == "Arrêt"
 
 
 async def test_reglage_manuel_garde_jusqu_a_la_plage_suivante(hass: HomeAssistant, hass_storage, freezer):
@@ -131,7 +131,7 @@ async def test_reglage_manuel_garde_jusqu_a_la_plage_suivante(hass: HomeAssistan
     assert coordinateur.manuelles[POELE].temperature == 21.5
     assert coordinateur.manuelles[POELE].jusqua.hour == 18
     assert len(appels_temp) == nombre  # aucune commande contraire envoyée
-    assert "manuel" in hass.states.get("sensor.chauffage_intelligent_poele_salon_consigne_prevue").attributes["raison"]
+    assert "manuel" in hass.states.get("sensor.chauffage_sur_mesure_poele_salon_consigne_prevue").attributes["raison"]
 
 
 async def test_arret_reimpose_apres_rallumage(hass: HomeAssistant, hass_storage, freezer, hass_admin_user):
@@ -164,7 +164,7 @@ async def test_panneau_et_api_websocket(hass: HomeAssistant, hass_storage, hass_
     async_mock_service(hass, "climate", "set_hvac_mode")
     async_mock_service(hass, "climate", "set_temperature")
     await demarrer(hass, hass_storage)
-    assert "chauffage-intelligent" in hass.data["frontend_panels"]
+    assert "chauffage-sur-mesure" in hass.data["frontend_panels"]
 
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": f"{DOMAIN}/lire"})
@@ -195,5 +195,5 @@ async def test_panneau_garde_pendant_le_rechargement(hass: HomeAssistant, hass_s
         await entree.runtime_data.async_remplacer_configuration(config)
         await hass.async_block_till_done()
     assert retraits == []
-    assert "chauffage-intelligent" in hass.data["frontend_panels"]
+    assert "chauffage-sur-mesure" in hass.data["frontend_panels"]
     assert "climate.bureau" in hass.data[DOMAIN].config.chauffages

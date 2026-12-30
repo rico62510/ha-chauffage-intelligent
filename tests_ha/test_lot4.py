@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 
-from custom_components.chauffage_intelligent import coordinateur as module_coordinateur
+from custom_components.chauffage_sur_mesure import coordinateur as module_coordinateur
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -39,13 +39,13 @@ async def test_entites_du_lot4(hass: HomeAssistant, hass_storage, freezer):
     hass.states.async_set(RADIATEUR, "heat", {**attributs, "current_temperature": 18.5})
     await avancer(hass, freezer, 5)
 
-    moyenne = hass.states.get("sensor.chauffage_intelligent_average_temperature")
+    moyenne = hass.states.get("sensor.chauffage_sur_mesure_average_temperature")
     assert float(moyenne.state) == pytest.approx(19.25, abs=0.06)
     assert set(moyenne.attributes["chauffages"]) == {POELE, RADIATEUR}
-    presence = hass.states.get("binary_sensor.chauffage_intelligent_home_presence")
+    presence = hass.states.get("binary_sensor.chauffage_sur_mesure_home_presence")
     assert presence.state == "on"
     assert presence.attributes["presents"] == ["Eric"]
-    assert hass.states.get("sensor.chauffage_intelligent_guest_mode_end").state == "unknown"
+    assert hass.states.get("sensor.chauffage_sur_mesure_guest_mode_end").state == "unknown"
 
 
 async def test_activer_invite_avec_consigne_et_duree(hass: HomeAssistant, hass_storage, freezer):
@@ -66,7 +66,7 @@ async def test_activer_invite_avec_consigne_et_duree(hass: HomeAssistant, hass_s
     )
     await avancer(hass, freezer, 5)
     assert [a.data for a in temperatures if a.data["entity_id"] == RADIATEUR][-1]["temperature"] == 20.5
-    fin = dt_util.parse_datetime(hass.states.get("sensor.chauffage_intelligent_guest_mode_end").state)
+    fin = dt_util.parse_datetime(hass.states.get("sensor.chauffage_sur_mesure_guest_mode_end").state)
     assert abs((fin - lundi(12, 1)).total_seconds()) < 60  # 10:01 + 2 h
     assert entree.runtime_data.modes.etat(lundi(10, 30)).invite_consigne == 20.5
 
@@ -74,7 +74,7 @@ async def test_activer_invite_avec_consigne_et_duree(hass: HomeAssistant, hass_s
     await hass.services.async_call(DOMAIN, "arreter_invite", {}, blocking=True)
     await avancer(hass, freezer, 5)
     assert entree.runtime_data.modes.invite_consigne is None
-    assert hass.states.get("sensor.chauffage_intelligent_guest_mode_end").state == "unknown"
+    assert hass.states.get("sensor.chauffage_sur_mesure_guest_mode_end").state == "unknown"
 
 
 async def test_quitter_arret_reserve_aux_utilisateurs(

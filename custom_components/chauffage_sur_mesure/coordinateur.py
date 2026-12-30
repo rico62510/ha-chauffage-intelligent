@@ -141,14 +141,14 @@ class Coordinateur:
         self.prochaines: dict[str, tuple[datetime, float] | None] = {}
         self.journal: deque[dict[str, str]] = deque(maxlen=200)
         # Journal conservé au redémarrage (écriture regroupée, au plus toutes les 15 s)
-        self._store_journal: Store[dict[str, Any]] = Store(hass, VERSION_STOCKAGE, "chauffage_intelligent.journal")
+        self._store_journal: Store[dict[str, Any]] = Store(hass, VERSION_STOCKAGE, "chauffage_sur_mesure.journal")
         # Enregistreur d'analyse (0.14.0) : fichier séparé, écrit au plus tous les quarts d'heure
         self._store_enregistreur: Store[dict[str, Any]] = Store(
-            hass, VERSION_STOCKAGE, "chauffage_intelligent.enregistreur"
+            hass, VERSION_STOCKAGE, "chauffage_sur_mesure.enregistreur"
         )
         # Bilan énergétique (0.14.1) : détail 5 min (31 jours) et bilan heures / jours / événements
-        self._store_detail: Store[dict[str, Any]] = Store(hass, VERSION_STOCKAGE, "chauffage_intelligent.detail")
-        self._store_bilan: Store[dict[str, Any]] = Store(hass, VERSION_STOCKAGE, "chauffage_intelligent.bilan")
+        self._store_detail: Store[dict[str, Any]] = Store(hass, VERSION_STOCKAGE, "chauffage_sur_mesure.detail")
+        self._store_bilan: Store[dict[str, Any]] = Store(hass, VERSION_STOCKAGE, "chauffage_sur_mesure.bilan")
         self._sauvegardes: dict[str, float] = {}  # fichier -> heure de la dernière sauvegarde
         self._a_sauver: dict[str, tuple[Store, Callable[[], Any]]] = {}  # fichiers à écrire à l'arrêt
         self._nos_contextes: deque[str] = deque(maxlen=500)
@@ -1690,7 +1690,7 @@ class Coordinateur:
                 self._journaliser(None, tr("Tempo : nouvelle couleur reçue du service en ligne"))
             self._recalculer_bientot(DELAI_REACTION_SOURCE_S)
 
-        self._lecture_tempo = self.hass.async_create_background_task(_lire(), "chauffage_intelligent_tempo")
+        self._lecture_tempo = self.hass.async_create_background_task(_lire(), "chauffage_sur_mesure_tempo")
 
     def etat_tempo(self) -> str:
         """ok, degrade (couleur gardée en mémoire) ou panne (couleur inconnue)."""

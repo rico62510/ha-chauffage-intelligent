@@ -241,7 +241,7 @@ def test_version_du_panneau_egale_a_celle_du_manifeste():
     import re
     from pathlib import Path
 
-    dossier = Path(__file__).parent.parent / "custom_components" / "chauffage_intelligent"
+    dossier = Path(__file__).parent.parent / "custom_components" / "chauffage_sur_mesure"
     manifeste = json.loads((dossier / "manifest.json").read_text(encoding="utf-8"))
     panneau = (dossier / "frontend" / "panneau.js").read_text(encoding="utf-8")
     assert re.search(r'const VERSION_PANNEAU = "([^"]+)"', panneau).group(1) == manifeste["version"]

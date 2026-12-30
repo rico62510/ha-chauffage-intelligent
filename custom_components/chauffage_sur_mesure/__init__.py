@@ -1,4 +1,4 @@
-"""Chauffage intelligent : gestion du chauffage pour Home Assistant.
+"""Chauffage intelligent sur mesure : gestion du chauffage pour Home Assistant.
 
 Lot 1 : plannings, programmes saisonniers, modèles, modes (Arrêt, Absent,
 Présent, Invité, Présent forcé) et algorithme de décision.
@@ -16,6 +16,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import CLE_RECHARGEMENT, DOMAIN, PLATEFORMES
 from .logique.textes import code_langue, definir_langue
 from .coordinateur import Coordinateur
+from .migration import async_migrer
 from .panneau import async_enregistrer_panneau, async_retirer_panneau
 from .services import async_enregistrer_services
 from .websocket import async_enregistrer_websocket
@@ -57,6 +58,8 @@ async def async_choisir_langue(hass: HomeAssistant) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: EntreeChauffage) -> bool:
     """Démarre l'intégration : chargement, entités, puis premiers calculs."""
     await async_choisir_langue(hass)  # 0.21.0 : messages dans la langue du système
+    # 0.22.0 : reprise de l'ancienne intégration « Chauffage intelligent » (avant de lire les fichiers)
+    await async_migrer(hass, entry)
     coordinateur = Coordinateur(hass, entry)
     await coordinateur.async_charger()
     entry.runtime_data = coordinateur

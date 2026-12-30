@@ -6,7 +6,7 @@ import pytest
 
 from logique.langues import LANGUES_TRADUITES, controler, extraire, textes_du_dossier
 
-INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components" / "chauffage_intelligent"
+INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components" / "chauffage_sur_mesure"
 
 
 def test_extraction():
@@ -26,7 +26,7 @@ def test_messages_en_anglais():
     """Les messages du serveur suivent la langue choisie, puis reviennent au français."""
     from logique import textes
 
-    racine = Path(__file__).resolve().parents[1] / "custom_components" / "chauffage_intelligent"
+    racine = Path(__file__).resolve().parents[1] / "custom_components" / "chauffage_sur_mesure"
     catalogue = json.loads((racine / "frontend" / "langues" / "en.json").read_text(encoding="utf-8"))
     try:
         textes.definir_langue("en", catalogue)

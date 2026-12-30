@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Chauffage intelligent",
-        "description": "Voegt verwarmingsbeheer toe. Planningen, sjablonen en verwarmingen stelt u daarna in via het paneel van de integratie."
+        "title": "Chauffage intelligent sur mesure",
+        "description": "Voegt verwarmingsbeheer toe. Planningen, sjablonen en verwarmingen stelt u daarna in via het paneel van de integratie. Is de vroegere integratie \"Chauffage intelligent\" (versie 0.21 of ouder) geïnstalleerd, dan worden haar instellingen, geschiedenis en entiteiten automatisch overgenomen."
       }
     },
     "abort": {
-      "single_instance_allowed": "Chauffage intelligent is al geconfigureerd."
+      "single_instance_allowed": "Chauffage intelligent sur mesure is al geconfigureerd."
     }
   },
   "entity": {

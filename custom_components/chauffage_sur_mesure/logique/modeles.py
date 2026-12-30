@@ -1,4 +1,4 @@
-"""Modèle de données de Chauffage intelligent.
+"""Modèle de données de Chauffage intelligent sur mesure.
 
 Hiérarchie (voir le cahier des charges, section « Modèle de données ») :
 

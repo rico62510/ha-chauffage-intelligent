@@ -19,8 +19,8 @@ from homeassistant.core import HomeAssistant
 from .const import DOMAIN
 
 URL_STATIQUE = f"/{DOMAIN}_static"
-CHEMIN_PANNEAU = "chauffage-intelligent"
-COMPOSANT_WEB = "chauffage-intelligent-panneau"
+CHEMIN_PANNEAU = "chauffage-sur-mesure"
+COMPOSANT_WEB = "chauffage-sur-mesure-panneau"
 _CLE_STATIQUE = f"{DOMAIN}_statique_enregistre"
 _CLE_PANNEAU = f"{DOMAIN}_panneau_version"  # version du panneau déclaré (évite de le retirer)
 
@@ -43,7 +43,7 @@ async def async_enregistrer_panneau(hass: HomeAssistant) -> None:
     version = await hass.async_add_executor_job(_version)
     hass.data[f"{DOMAIN}_version"] = version  # 0.20.3 : donnée à la carte (rechargement automatique)
     # Lot 4 : carte du tableau de bord chargée sur tous les tableaux de bord
-    # (type: custom:chauffage-intelligent-carte), sans ressource à déclarer à la main.
+    # (type: custom:chauffage-sur-mesure-carte), sans ressource à déclarer à la main.
     url_carte = f"{URL_STATIQUE}/carte.js?v={version}"
     if hass.data.get(f"{DOMAIN}_url_carte") != url_carte:
         frontend.add_extra_js_url(hass, url_carte)

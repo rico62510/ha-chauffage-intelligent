@@ -1,4 +1,4 @@
-"""Services de Chauffage intelligent (utilisables dans les automatisations et scripts)."""
+"""Services de Chauffage intelligent sur mesure (utilisables dans les automatisations et scripts)."""
 from __future__ import annotations
 
 from typing import Any
@@ -60,7 +60,7 @@ def _coordinateur(hass: HomeAssistant) -> Coordinateur:
     """Coordinateur actif, ou erreur claire si l'intégration n'est pas configurée."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        raise HomeAssistantError(tr("Chauffage intelligent n'est pas encore configuré."))
+        raise HomeAssistantError(tr("Chauffage intelligent sur mesure n'est pas encore configuré."))
     return coordinateur
 
 

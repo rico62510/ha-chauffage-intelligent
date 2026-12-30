@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Chauffage intelligent",
-        "description": "Ajoute la gestion du chauffage. Les plannings, modèles et chauffages se règlent ensuite dans le panneau de l'intégration."
+        "title": "Chauffage intelligent sur mesure",
+        "description": "Ajoute la gestion du chauffage. Les plannings, modèles et chauffages se règlent ensuite dans le panneau de l'intégration. Si l'ancienne intégration « Chauffage intelligent » (version 0.21 ou antérieure) est installée, ses réglages, son historique et ses entités sont repris automatiquement."
       }
     },
     "abort": {
-      "single_instance_allowed": "Chauffage intelligent est déjà configuré."
+      "single_instance_allowed": "Chauffage intelligent sur mesure est déjà configuré."
     }
   },
   "entity": {

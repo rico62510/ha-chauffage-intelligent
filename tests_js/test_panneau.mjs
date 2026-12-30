@@ -9,7 +9,7 @@ const virtualConsole = new VirtualConsole();
 const erreurs = [];
 virtualConsole.on("jsdomError", (e) => { erreurs.push(e); console.error(e.message); });
 virtualConsole.on("error", (e) => console.error(e));
-const dom = new JSDOM(`<!DOCTYPE html><body></body>`, { url: "http://localhost/chauffage-intelligent", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole });
+const dom = new JSDOM(`<!DOCTYPE html><body></body>`, { url: "http://localhost/chauffage-sur-mesure", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole });
 const w = dom.window;
 w.confirm = () => true;
 w.structuredClone = (o) => JSON.parse(JSON.stringify(o));
@@ -40,15 +40,15 @@ let hass = {
     "sensor.temperature_exterieure": { state: "8", attributes: { device_class: "temperature" } },
   },
   callWS: async (msg) => {
-    if (msg.type === "chauffage_intelligent/lire") return { configuration: conf, saison: "winter", modes: { effectif: "present", demande: "automatique" }, decisions: { "climate.poele_salon": { hvac_mode: "heat", consigne: 20, raison: "Planning Semaine hiver, plage 18h00" } }, journal: [{ date: new Date().toISOString(), entite: "climate.poele_salon", texte: "heat 20 °C" }] };
-    if (msg.type === "chauffage_intelligent/a_propos") return { version: "9.9.9", version_home_assistant: "2026.12.1", total: { fichiers: 30, lignes: 12000, code: 10500 },
+    if (msg.type === "chauffage_sur_mesure/lire") return { configuration: conf, saison: "winter", modes: { effectif: "present", demande: "automatique" }, decisions: { "climate.poele_salon": { hvac_mode: "heat", consigne: 20, raison: "Planning Semaine hiver, plage 18h00" } }, journal: [{ date: new Date().toISOString(), entite: "climate.poele_salon", texte: "heat 20 °C" }] };
+    if (msg.type === "chauffage_sur_mesure/a_propos") return { version: "9.9.9", version_home_assistant: "2026.12.1", total: { fichiers: 30, lignes: 12000, code: 10500 },
       langages: { Python: { fichiers: 20, lignes: 6000, code: 5200 }, JavaScript: { fichiers: 2, lignes: 5500, code: 5100 } },
       installation: { chauffages: 3, chauffages_geres: 2, relais: 1, plannings: 4, programmes: 2, modeles: 3, personnes: 2, entrees_journal: 12 },
       entites: [
-        { entity_id: "select.chauffage_intelligent_mode", nom: "Mode", domaine: "select", etat: "Automatique", unite: null, groupe: "Maison", commentaire: "Mode demandé.", desactivee: false },
-        { entity_id: "sensor.chauffage_intelligent_prevision_solaire_4_h", nom: "Prévision solaire 4 h", domaine: "sensor", etat: "5.5", unite: "kWh", groupe: "Solaire et prévision", commentaire: "Production attendue.", desactivee: false },
+        { entity_id: "select.chauffage_sur_mesure_mode", nom: "Mode", domaine: "select", etat: "Automatique", unite: null, groupe: "Maison", commentaire: "Mode demandé.", desactivee: false },
+        { entity_id: "sensor.chauffage_sur_mesure_prevision_solaire_4_h", nom: "Prévision solaire 4 h", domaine: "sensor", etat: "5.5", unite: "kWh", groupe: "Solaire et prévision", commentaire: "Production attendue.", desactivee: false },
       ] };
-    if (msg.type === "chauffage_intelligent/enregistrer") { enregistre = msg.configuration; conf = structuredClone(msg.configuration); return { ok: true }; }
+    if (msg.type === "chauffage_sur_mesure/enregistrer") { enregistre = msg.configuration; conf = structuredClone(msg.configuration); return { ok: true }; }
     if (msg.type === "config/auth/list") return [
       { id: "u_admin", name: "Eric", username: "eric", group_ids: ["system-admin"], system_generated: false, is_active: true },
       { id: "u_isa", name: "Camille", username: "camille", group_ids: ["system-users"], system_generated: false, is_active: true },
@@ -56,8 +56,8 @@ let hass = {
     ];
   },
 };
-w.eval(fs.readFileSync("./custom_components/chauffage_intelligent/frontend/panneau.js", "utf8"));
-const el = w.document.createElement("chauffage-intelligent-panneau");
+w.eval(fs.readFileSync("./custom_components/chauffage_sur_mesure/frontend/panneau.js", "utf8"));
+const el = w.document.createElement("chauffage-sur-mesure-panneau");
 w.document.body.appendChild(el);
 el.hass = hass;
 await new Promise((r) => setTimeout(r, 50));
@@ -93,7 +93,7 @@ ok(root.textContent.includes("2 gérés sur 3") && root.textContent.includes("Fo
   let ouverte = null;
   el.addEventListener("hass-more-info", (e) => { ouverte = e.detail.entityId; }, { once: true });
   section.querySelector('[data-action="ouvrir-entite"]').click();
-  ok(ouverte === "select.chauffage_intelligent_mode", "À propos : clic sur une entité ouvre sa fiche");
+  ok(ouverte === "select.chauffage_sur_mesure_mode", "À propos : clic sur une entité ouvre sa fiche");
 }
 // 0.16.0 : onglet Analyse (calcul à la demande, pourquoi, graphiques, événements)
 {
@@ -114,8 +114,8 @@ ok(root.textContent.includes("2 gérés sur 3") && root.textContent.includes("Fo
   };
   let libererAnalyse;
   hass.callWS = async (msg) => {
-    if (msg.type === "chauffage_intelligent/analyse") { appels.push(msg); await new Promise((r) => { libererAnalyse = r; }); return resultat; }
-    if (msg.type === "chauffage_intelligent/analyse_evenement") { appels.push(msg); return { debut: "2026-12-22T13:05:00+01:00", fin: "2026-12-22T16:30:00+01:00",
+    if (msg.type === "chauffage_sur_mesure/analyse") { appels.push(msg); await new Promise((r) => { libererAnalyse = r; }); return resultat; }
+    if (msg.type === "chauffage_sur_mesure/analyse_evenement") { appels.push(msg); return { debut: "2026-12-22T13:05:00+01:00", fin: "2026-12-22T16:30:00+01:00",
       piece: [["2026-12-22T13:05:00+01:00", 20.1, null, null, 0, null], ["2026-12-22T14:30:00+01:00", 17.4, null, null, 0, null], ["2026-12-22T16:00:00+01:00", 20.0, null, null, 0, null]],
       chauffages: { "climate.salon": [["2026-12-22T13:05:00+01:00", 20.1, 20, 200, 0, "planning"], ["2026-12-22T14:30:00+01:00", 17.4, 20, 1500, 0, "planning"]] },
       exterieur: [["2026-12-22T13:00:00+01:00", 8], ["2026-12-22T16:00:00+01:00", 7]] }; }
@@ -133,7 +133,7 @@ ok(root.textContent.includes("2 gérés sur 3") && root.textContent.includes("Fo
   ok(root.textContent.includes("320 W/°C") && root.textContent.includes("1,9 W/°C·m²"), "analyse : déperditions");
   clic('tr[data-action="analyse-evenement"][data-index="0"]');
   await new Promise((r) => setTimeout(r, 20));
-  ok(appels.at(-1).type === "chauffage_intelligent/analyse_evenement" && root.querySelectorAll("svg.graphique").length >= 3, "événement : courbes affichées");
+  ok(appels.at(-1).type === "chauffage_sur_mesure/analyse_evenement" && root.querySelectorAll("svg.graphique").length >= 3, "événement : courbes affichées");
   ok(root.textContent.includes("ouverture (fenêtre, porte)"), "événement : légende");
   hass.callWS = ancienWS;
   clic('[data-action="onglet"][data-valeur="a_propos"]');
@@ -148,7 +148,7 @@ change('[data-champ="enregistreur"]', "21");
   el._etat.enregistreur = { lignes: 5 };
   const ancienWS = hass.callWS;
   hass.callWS = async (msg) => {
-    if (msg.type !== "chauffage_intelligent/exporter") return ancienWS(msg);
+    if (msg.type !== "chauffage_sur_mesure/exporter") return ancienWS(msg);
     appels += 1;
     await new Promise((r) => { liberer = r; });
     return { csv: "instant\n", lignes: 0 };
@@ -369,7 +369,7 @@ ok(trouver('[data-champ="relais-quotidien"][data-id="switch.prise_7"][data-cle="
   const envois = [];
   const ancienWS = hass.callWS;
   hass.callWS = async (msg) => {
-    if (msg.type !== "chauffage_intelligent/forcer") return ancienWS(msg);
+    if (msg.type !== "chauffage_sur_mesure/forcer") return ancienWS(msg);
     envois.push(msg);
     return { forcages: msg.arreter ? {} : { "switch.prise_7": { fin: new Date(Date.now() + 30 * 60000).toISOString(), restant_min: 30 } } };
   };
@@ -510,7 +510,7 @@ clic('[data-action="onglet"][data-valeur="general"]');
 change('[data-champ="reglage"][data-cle="consigne_absence"][data-saison="winter"]', "15.5");
 // On quitte le panneau puis on revient : le brouillon est retrouvé
 el.remove();
-const el2 = w.document.createElement("chauffage-intelligent-panneau");
+const el2 = w.document.createElement("chauffage-sur-mesure-panneau");
 w.document.body.appendChild(el2);
 el2.hass = hass;
 await new Promise((r) => setTimeout(r, 50));
@@ -578,7 +578,7 @@ ok(enregistre.reglages.consigne_absence.winter === 15.5, "virgule décimale acce
 ok(enregistre.plannings.find((p) => p.id === "semaine_hiver").jours.includes(5), "samedi enregistré");
 ok(racine.textContent.includes("Tout est enregistré à"), "indicateur après enregistrement");
 // 0.17.0 : lien direct depuis la carte « automate »
-w.history.pushState(null, "", "/chauffage-intelligent?onglet=chauffages&chauffage=climate.radiateur_bureau&rubrique=tempo");
+w.history.pushState(null, "", "/chauffage-sur-mesure?onglet=chauffages&chauffage=climate.radiateur_bureau&rubrique=tempo");
 w.dispatchEvent(new w.CustomEvent("location-changed"));
 await new Promise((r) => setTimeout(r, 30));
 ok(el2._onglet === "chauffages" && el2._sel.chauffage === "climate.radiateur_bureau", "lien direct : onglet et chauffage ouverts");
@@ -598,13 +598,13 @@ el2.remove(); // arrête le rafraîchissement périodique
 // Panneau ouvert par un Superviseur puis un Gestionnaire : onglets verrouillés selon le profil
 for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true]]) {
   const hassP = { ...hass, callWS: async (msg) => {
-    if (msg.type === "chauffage_intelligent/lire") {
+    if (msg.type === "chauffage_sur_mesure/lire") {
       const r = await hass.callWS(msg);
       return { ...r, droits: { profil, nom: profil, carte: true, modes: true, couts: true, panneau: true, plannings, reglages: false } };
     }
     return hass.callWS(msg);
   } };
-  const p = w.document.createElement("chauffage-intelligent-panneau");
+  const p = w.document.createElement("chauffage-sur-mesure-panneau");
   w.document.body.appendChild(p);
   p.hass = hassP;
   await new Promise((r) => setTimeout(r, 30));
@@ -623,7 +623,7 @@ for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true
 // 0.20.3 : panneau resté en cache → rechargement automatique, jamais avec des modifications en cours
 {
   let rechargements = 0;
-  w.chauffageIntelligentRecharger = () => { rechargements += 1; };
+  w.chauffageSurMesureRecharger = () => { rechargements += 1; };
   const brouillon = el._original;
   el._original = JSON.stringify(el._config); // aucune modification en cours
   el.panel = { config: { version: "8.8.8" } };
@@ -639,9 +639,9 @@ for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true
 {
   w.fetch = async (url) => {
     const langue = String(url).match(/langues\/(\w+)\.json/)[1];
-    return { ok: true, json: async () => JSON.parse(fs.readFileSync("./custom_components/chauffage_intelligent/frontend/langues/" + langue + ".json", "utf8")) };
+    return { ok: true, json: async () => JSON.parse(fs.readFileSync("./custom_components/chauffage_sur_mesure/frontend/langues/" + langue + ".json", "utf8")) };
   };
-  const p = w.document.createElement("chauffage-intelligent-panneau");
+  const p = w.document.createElement("chauffage-sur-mesure-panneau");
   w.document.body.appendChild(p);
   p.hass = { ...hass, locale: { language: "en" } };
   await new Promise((r) => setTimeout(r, 60));
@@ -654,7 +654,7 @@ for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true
   ok(p.shadowRoot.textContent.includes("Activation conditions"), "anglais : onglet Chauffages traduit");
   p.remove();
   // retour au français pour la suite éventuelle
-  await (async () => { const q = w.document.createElement("chauffage-intelligent-panneau"); w.document.body.appendChild(q); q.hass = hass; await new Promise((r) => setTimeout(r, 30)); q.remove(); })();
+  await (async () => { const q = w.document.createElement("chauffage-sur-mesure-panneau"); w.document.body.appendChild(q); q.hass = hass; await new Promise((r) => setTimeout(r, 30)); q.remove(); })();
 }
 if (erreurs.length) throw new Error(`ÉCHEC : ${erreurs.length} erreur(s) JavaScript dans le panneau`);
 console.log("TOUT OK");

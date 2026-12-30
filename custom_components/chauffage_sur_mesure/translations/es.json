@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Chauffage intelligent",
-        "description": "Añade la gestión de la calefacción. Los horarios, plantillas y calefacciones se ajustan después en el panel de la integración."
+        "title": "Chauffage intelligent sur mesure",
+        "description": "Añade la gestión de la calefacción. Los horarios, plantillas y calefacciones se ajustan después en el panel de la integración. Si la antigua integración «Chauffage intelligent» (versión 0.21 o anterior) está instalada, sus ajustes, su historial y sus entidades se recuperan automáticamente."
       }
     },
     "abort": {
-      "single_instance_allowed": "Chauffage intelligent ya está configurado."
+      "single_instance_allowed": "Chauffage intelligent sur mesure ya está configurado."
     }
   },
   "entity": {

@@ -14,13 +14,13 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.chauffage_intelligent import coordinateur as module_coordinateur
+from custom_components.chauffage_sur_mesure import coordinateur as module_coordinateur
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .test_integration import POELE, configuration_test
 
-DOMAIN = "chauffage_intelligent"
+DOMAIN = "chauffage_sur_mesure"
 RADIATEUR = "climate.radiateur_salon_1"
 
 
@@ -71,7 +71,7 @@ async def demarrer(hass: HomeAssistant, hass_storage, config: dict) -> MockConfi
                  "max_temp": 35, "target_temp_step": 0.5}
     hass.states.async_set(POELE, "heat", attributs)
     hass.states.async_set(RADIATEUR, "heat", attributs)
-    entree = MockConfigEntry(domain=DOMAIN, title="Chauffage intelligent")
+    entree = MockConfigEntry(domain=DOMAIN, title="Chauffage intelligent sur mesure")
     entree.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entree.entry_id)
     await hass.async_block_till_done()
@@ -95,9 +95,9 @@ async def test_absence_apres_delai_puis_retour(hass: HomeAssistant, hass_storage
     async_mock_service(hass, "climate", "set_hvac_mode")
     appels = async_mock_service(hass, "climate", "set_temperature")
     entree = await demarrer(hass, hass_storage, configuration_lot2())
-    mode = "sensor.chauffage_intelligent_effective_mode"
+    mode = "sensor.chauffage_sur_mesure_effective_mode"
     assert hass.states.get(mode).state == "Présent"
-    assert hass.states.get("sensor.chauffage_intelligent_people_at_home").state == "1"
+    assert hass.states.get("sensor.chauffage_sur_mesure_people_at_home").state == "1"
 
     # Eric part à 25 km : toujours Présent pendant 30 minutes
     hass.states.async_set("sensor.distance_eric", "25", {"unit_of_measurement": "km"})
@@ -129,10 +129,10 @@ async def test_tempo_rouge_hp_coupe_le_radiateur_et_ignorer_tempo(
     assert radiateur[-1].data["temperature"] == 7  # hors-gel, jamais off
     assert "Tempo rouge HP" in entree.runtime_data.decisions[RADIATEUR].raison
     assert entree.runtime_data.decisions[POELE].consigne == 18  # pas de condition Tempo
-    assert hass.states.get("sensor.chauffage_intelligent_tempo_period").state == "rouge HP"
+    assert hass.states.get("sensor.chauffage_sur_mesure_tempo_period").state == "rouge HP"
 
     await hass.services.async_call(
-        "switch", "turn_on", {"entity_id": "switch.chauffage_intelligent_ignore_tempo"}, blocking=True
+        "switch", "turn_on", {"entity_id": "switch.chauffage_sur_mesure_ignore_tempo"}, blocking=True
     )
     await hass.async_block_till_done()
     assert entree.runtime_data.decisions[RADIATEUR].consigne == 18
@@ -145,7 +145,7 @@ async def test_interrupteur_physique_change_le_mode(hass: HomeAssistant, hass_st
     await demarrer(hass, hass_storage, configuration_lot2())
     hass.states.async_set("input_select.bouton", "force")
     await hass.async_block_till_done()
-    assert hass.states.get("select.chauffage_intelligent_mode").state == "Présent forcé"
+    assert hass.states.get("select.chauffage_sur_mesure_mode").state == "Présent forcé"
 
 
 async def test_cycle_d_arret_du_poele_retarde_le_redemarrage(hass: HomeAssistant, hass_storage, freezer):
@@ -181,10 +181,10 @@ async def test_reselection_de_la_meme_option_redemande_le_mode(hass: HomeAssista
     entree = await demarrer(hass, hass_storage, configuration_lot2())
     hass.states.async_set("input_select.bouton", "force")
     await hass.async_block_till_done()
-    assert hass.states.get("select.chauffage_intelligent_mode").state == "Présent forcé"
+    assert hass.states.get("select.chauffage_sur_mesure_mode").state == "Présent forcé"
     # Retour automatique (par exemple quelqu'un rentre), la liste reste sur « force »
     await entree.runtime_data.async_definir_mode("automatique", utilisateur_identifie=False)
-    assert hass.states.get("select.chauffage_intelligent_mode").state == "Automatique"
+    assert hass.states.get("select.chauffage_sur_mesure_mode").state == "Automatique"
     hass.states.async_set("input_select.bouton", "force")  # même valeur : état confirmé
     await hass.async_block_till_done()
-    assert hass.states.get("select.chauffage_intelligent_mode").state == "Présent forcé"
+    assert hass.states.get("select.chauffage_sur_mesure_mode").state == "Présent forcé"

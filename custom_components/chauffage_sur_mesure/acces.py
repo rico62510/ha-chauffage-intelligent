@@ -4,7 +4,7 @@ Les règles sont dans ``logique/droits.py`` ; ce module les applique aux trois p
 d'entrée de l'intégration :
 
 * les commandes WebSocket du panneau et de la carte (décorateur :func:`exiger`) ;
-* les services (``chauffage_intelligent.definir_mode``…) : :func:`async_verifier` ;
+* les services (``chauffage_sur_mesure.definir_mode``…) : :func:`async_verifier` ;
 * les entités pilotables (sélecteurs, interrupteurs) : :func:`async_verifier` avec le
   contexte de l'appel.
 

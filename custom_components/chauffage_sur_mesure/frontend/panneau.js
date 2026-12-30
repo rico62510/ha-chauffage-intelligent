@@ -1,9 +1,9 @@
 /**
- * Chauffage intelligent — panneau de configuration (barre latérale de Home Assistant).
+ * Chauffage intelligent sur mesure — panneau de configuration (barre latérale de Home Assistant).
  *
  * Composant web autonome, sans dépendance ni étape de compilation.
- * - Lecture : commande WebSocket « chauffage_intelligent/lire ».
- * - Enregistrement : commande WebSocket « chauffage_intelligent/enregistrer »
+ * - Lecture : commande WebSocket « chauffage_sur_mesure/lire ».
+ * - Enregistrement : commande WebSocket « chauffage_sur_mesure/enregistrer »
  *   (configuration complète, validée côté serveur).
  *
  * Fonctionnement : la configuration est copiée en mémoire (this._config), chaque
@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.21.0";
+const VERSION_PANNEAU = "0.22.0";
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
@@ -25,16 +25,16 @@ const VERSION_PANNEAU = "0.21.0";
  */
 function rechargerSiPerime(installee, chargee, permis = true) {
   if (!installee || installee === chargee || !permis) return false;
-  const cle = `chauffage_intelligent_rechargement_${installee}`;
+  const cle = `chauffage_sur_mesure_rechargement_${installee}`;
   try {
     if (window.sessionStorage.getItem(cle)) return false;
     window.sessionStorage.setItem(cle, "1");
   } catch (_erreur) {
     return false; // stockage refusé : on laisse le bandeau d'avertissement
   }
-  console.info(`Chauffage intelligent : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
+  console.info(`Chauffage intelligent sur mesure : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
   // Point d'accroche pour les tests (jsdom ne sait pas recharger une page)
-  (window.chauffageIntelligentRecharger || (() => window.location.reload()))();
+  (window.chauffageSurMesureRecharger || (() => window.location.reload()))();
   return true;
 }
 /**
@@ -47,7 +47,7 @@ function rechargerSiPerime(installee, chargee, permis = true) {
  * Les catalogues sont chargés une fois par page et partagés par la carte et le panneau.
  */
 const LANGUES = ["fr", "en", "de", "nl", "es", "it"];
-const TEXTES = (window.__chauffageIntelligentTextes ??= { langue: "fr", locale: "fr-FR", catalogues: {} });
+const TEXTES = (window.__chauffageSurMesureTextes ??= { langue: "fr", locale: "fr-FR", catalogues: {} });
 
 function langueDe(hass) {
   const brute = String(hass?.locale?.language || hass?.language || "fr");
@@ -59,7 +59,7 @@ function langueDe(hass) {
 async function chargerLangue(hass, version) {
   const { langue, locale } = langueDe(hass);
   if (langue !== "fr" && !TEXTES.catalogues[langue]) {
-    TEXTES.catalogues[langue] = fetch(`/chauffage_intelligent_static/langues/${langue}.json?v=${version}`)
+    TEXTES.catalogues[langue] = fetch(`/chauffage_sur_mesure_static/langues/${langue}.json?v=${version}`)
       .then((r) => (r.ok ? r.json() : {}))
       .catch(() => ({}));
   }
@@ -482,15 +482,15 @@ function erreursPlages(plages) {
 
 /** Charge la police Inter des maquettes (une fois par page ; sans réseau : police système). */
 function chargerPolice() {
-  if (document.getElementById("chauffage-intelligent-police")) return;
+  if (document.getElementById("chauffage-sur-mesure-police")) return;
   const lien = document.createElement("link");
-  lien.id = "chauffage-intelligent-police";
+  lien.id = "chauffage-sur-mesure-police";
   lien.rel = "stylesheet";
   lien.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap";
   document.head.appendChild(lien);
 }
 
-class ChauffageIntelligentPanneau extends HTMLElement {
+class ChauffageSurMesurePanneau extends HTMLElement {
   /** Initialise l'état du panneau. */
   constructor() {
     super();
@@ -556,7 +556,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   /**
    * Lien direct (0.17.0) : la carte « automate » ouvre le panneau sur l'onglet, l'élément
    * et la rubrique de la condition cliquée, par exemple
-   * /chauffage-intelligent?onglet=chauffages&chauffage=climate.x&rubrique=tempo.
+   * /chauffage-sur-mesure?onglet=chauffages&chauffage=climate.x&rubrique=tempo.
    * Les paramètres sont retirés de l'adresse une fois lus. Renvoie true s'il y en avait.
    */
   _lireLien() {
@@ -600,7 +600,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   async _rafraichirEtat() {
     if (!this._hass || !this._config) return;
     try {
-      const reponse = await this._hass.callWS({ type: "chauffage_intelligent/lire" });
+      const reponse = await this._hass.callWS({ type: "chauffage_sur_mesure/lire" });
       this._etat = { ...reponse, lu_a: new Date() };
     } catch (_erreur) {
       return; // nouvelle tentative au prochain passage
@@ -627,7 +627,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     if (this._config && langueDe(hass).locale !== TEXTES.locale) chargerLangue(hass, VERSION_PANNEAU).then(() => this._rendreSiLibre());
     // Une entité de l'intégration a changé (mode, décisions, présence…) : on relit l'état
     // tout de suite (au plus une fois toutes les 0,5 s) au lieu d'attendre les 20 s.
-    const lesNotres = (e) => e.startsWith("sensor.chauffage_intelligent_") || e.startsWith("select.chauffage_intelligent_") || e.startsWith("switch.chauffage_intelligent_");
+    const lesNotres = (e) => e.startsWith("sensor.chauffage_sur_mesure_") || e.startsWith("select.chauffage_sur_mesure_") || e.startsWith("switch.chauffage_sur_mesure_");
     if (avant && Object.keys(hass.states).some((e) => lesNotres(e) && avant.states[e] !== hass.states[e])) {
       clearTimeout(this._relectureProche);
       this._relectureProche = setTimeout(() => this._rafraichirEtat(), 500);
@@ -661,7 +661,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   async _charger() {
     await chargerLangue(this._hass, VERSION_PANNEAU); // 0.21.0 : langue de l'utilisateur
     try {
-      const reponse = await this._hass.callWS({ type: "chauffage_intelligent/lire" });
+      const reponse = await this._hass.callWS({ type: "chauffage_sur_mesure/lire" });
       this._etat = { ...reponse, lu_a: new Date() };
       completerConfiguration(reponse.configuration);
       this._original = JSON.stringify(reponse.configuration);
@@ -756,7 +756,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     this._enCours = true;
     this._rendre();
     try {
-      const reponse = await this._hass.callWS({ type: "chauffage_intelligent/enregistrer", configuration: this._config });
+      const reponse = await this._hass.callWS({ type: "chauffage_sur_mesure/enregistrer", configuration: this._config });
       // Enregistré : la configuration en mémoire devient la référence tout de suite.
       // Sans cela, un rafraîchissement pendant l'attente ci-dessous recréait un
       // brouillon périmé, signalé à tort comme « abandonné » au rechargement.
@@ -919,7 +919,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         if (this._analyse.evenement?.ev === ev) { this._analyse.evenement = null; break; }
         this._enAttente("analyse-evenement", async () => {
           try {
-            const serie = await this._hass.callWS({ type: "chauffage_intelligent/analyse_evenement", evenement: ev });
+            const serie = await this._hass.callWS({ type: "chauffage_sur_mesure/analyse_evenement", evenement: ev });
             this._analyse.evenement = { ev, serie };
           } catch (e) {
             this._message = { type: "erreur", texte: tr("Graphique impossible : {erreur}", { erreur: e?.message || e }) };
@@ -933,7 +933,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const relais = c.relais.find((x) => x.entity_id === id);
         this._enAttente(action, async () => {
           try {
-            const r = await this._hass.callWS({ type: "chauffage_intelligent/forcer", entity_id: id,
+            const r = await this._hass.callWS({ type: "chauffage_sur_mesure/forcer", entity_id: id,
               arreter: action === "arreter-forcage", duree: action === "forcer-relais" ? relais?.forcage_min ?? 60 : undefined });
             if (this._etat) this._etat.forcages = r.forcages;
           } catch (e) {
@@ -1571,7 +1571,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       contenu = `<div class="carte"><h2>${tr("Accès non autorisé")}</h2><p class="aide">${esc(this._erreurChargement)}</p></div>`;
     } else if (this._erreurChargement) {
       contenu = `<div class="carte"><h2>${tr("Chargement impossible")}</h2><p class="aide">${esc(this._erreurChargement)}</p>
-        <p class="aide">${tr("Vérifiez que l'intégration « Chauffage intelligent » est bien ajoutée dans Paramètres → Appareils et services.")}</p>
+        <p class="aide">${tr("Vérifiez que l'intégration « Chauffage intelligent sur mesure » est bien ajoutée dans Paramètres → Appareils et services.")}</p>
         <button data-action="recharger">${tr("Réessayer")}</button></div>`;
     } else if (!this._config) {
       contenu = `<p class="aide">${tr("Chargement…")}</p>`;
@@ -1747,7 +1747,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         id === "chauffages" && aCompleter ? ` <span class="pastille-alerte" title="${tr("Chauffages à compléter")}">${aCompleter}</span>` : ""}</button>`).join("");
     return `<header>
         <div class="logo" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/></svg></div>
-        <div class="titre"><h1>${tr("Chauffage intelligent")}</h1><p class="aide">${resume}</p></div>
+        <div class="titre"><h1>${tr("Chauffage intelligent sur mesure")}</h1><p class="aide">${resume}</p></div>
         <nav aria-label="${tr("Onglets de configuration")}">${onglets}</nav>
         <div class="actions">${this._rendreIndicateur()}</div>
       </header>
@@ -2418,7 +2418,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     if (!periode) { this._message = { type: "erreur", texte: tr("Choisissez une date de début et une date de fin.") }; this._rendre(); return; }
     this._enAttente("analyser", async () => {
       try {
-        this._analyse.resultat = await this._hass.callWS({ type: "chauffage_intelligent/analyse", debut: periode[0], fin: periode[1], reference: this._analyse.reference });
+        this._analyse.resultat = await this._hass.callWS({ type: "chauffage_sur_mesure/analyse", debut: periode[0], fin: periode[1], reference: this._analyse.reference });
         this._analyse.evenement = null;
       } catch (e) {
         this._message = { type: "erreur", texte: tr("Analyse impossible : {erreur}", { erreur: e?.message || e }) };
@@ -3448,10 +3448,10 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   /** Enregistreur d'analyse : télécharge le CSV des mesures minute par minute. */
   async _exporterEnregistreur() {
     try {
-      const r = await this._hass.callWS({ type: "chauffage_intelligent/exporter", jours: Math.max(1, this._config.enregistreur_jours || 14) });
+      const r = await this._hass.callWS({ type: "chauffage_sur_mesure/exporter", jours: Math.max(1, this._config.enregistreur_jours || 14) });
       const lien = document.createElement("a");
       lien.href = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
-      lien.download = `chauffage_intelligent_mesures_${new Date().toISOString().slice(0, 10)}.csv`;
+      lien.download = `chauffage_sur_mesure_mesures_${new Date().toISOString().slice(0, 10)}.csv`;
       lien.click();
       setTimeout(() => URL.revokeObjectURL(lien.href), 5000);
       this._message = { type: "info", texte: tr("Export : {n} ligne(s).", { n: r.lignes }) };
@@ -3641,7 +3641,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   _rendreAPropos() {
     if (!this._aPropos && !this._lectureAPropos) {
       this._lectureAPropos = true;
-      this._hass.callWS({ type: "chauffage_intelligent/a_propos" })
+      this._hass.callWS({ type: "chauffage_sur_mesure/a_propos" })
         .then((r) => { this._aPropos = r; })
         .catch((e) => { this._aPropos = { erreur: e?.message || String(e) }; })
         .finally(() => { this._lectureAPropos = false; this._rendre(); });
@@ -3675,10 +3675,10 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       <section class="carte identite">
         <div class="logo grand" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/></svg></div>
         <div>
-          <h2>${tr("Chauffage intelligent")}</h2>
+          <h2>${tr("Chauffage intelligent sur mesure")}</h2>
           <p class="sous-titre">${tr("Gestion du chauffage, du surplus solaire et du chauffe-eau pour Home Assistant")}</p>
           <p class="pastilles-a-propos"><span class="pastille-version">${tr("Version {version}", { version: esc(version) })}</span>
-            <span>${tr("Intégration")} <code>chauffage_intelligent</code></span><span>${tr("En production depuis le 19/12/2026")}</span></p>
+            <span>${tr("Intégration")} <code>chauffage_sur_mesure</code></span><span>${tr("En production depuis le 19/12/2026")}</span></p>
           <p>${tr("Conçue par")} <strong>${esc(AUTEUR)}</strong>${tr(", développée avec son assistant")} <strong>Claude</strong> ${tr("(Anthropic).")}</p>
         </div>
       </section>
@@ -3919,6 +3919,6 @@ dl.installation { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; ma
 
 // Une nouvelle version chargée sans recharger la page ne peut pas redéfinir l'élément :
 // l'ancienne reste active et affiche l'avertissement de version.
-if (!customElements.get("chauffage-intelligent-panneau")) {
-  customElements.define("chauffage-intelligent-panneau", ChauffageIntelligentPanneau);
+if (!customElements.get("chauffage-sur-mesure-panneau")) {
+  customElements.define("chauffage-sur-mesure-panneau", ChauffageSurMesurePanneau);
 }

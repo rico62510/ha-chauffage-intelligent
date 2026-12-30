@@ -1,4 +1,4 @@
-"""Logique pure de Chauffage intelligent.
+"""Logique pure de Chauffage intelligent sur mesure.
 
 Ce sous-paquet ne dépend pas de Home Assistant : il contient le modèle de
 données, le calcul des plages de planning, la gestion des modes et

@@ -11,7 +11,7 @@ import aiohttp
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
-from custom_components.chauffage_intelligent import coordinateur as module_coordinateur
+from custom_components.chauffage_sur_mesure import coordinateur as module_coordinateur
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -57,12 +57,12 @@ async def test_service_en_ligne_puis_panne(hass: HomeAssistant, hass_storage, fr
     coordinateur = entree.runtime_data
 
     # Capteurs créés par l'intégration (plus besoin de l'intégration RTE Tempo)
-    assert hass.states.get("sensor.chauffage_intelligent_tempo_colour_today").state == "rouge"
-    assert hass.states.get("sensor.chauffage_intelligent_tempo_colour_tomorrow").state == "bleu"
-    assert hass.states.get("binary_sensor.chauffage_intelligent_tempo_off_peak_hours").state == "off"
-    assert float(hass.states.get("sensor.chauffage_intelligent_tempo_kwh_price").state) == pytest.approx(0.7295)
-    assert hass.states.get("sensor.chauffage_intelligent_tempo_red_days_left").state == "16"
-    assert hass.states.get("binary_sensor.chauffage_intelligent_tempo_source_problem").state == "off"
+    assert hass.states.get("sensor.chauffage_sur_mesure_tempo_colour_today").state == "rouge"
+    assert hass.states.get("sensor.chauffage_sur_mesure_tempo_colour_tomorrow").state == "bleu"
+    assert hass.states.get("binary_sensor.chauffage_sur_mesure_tempo_off_peak_hours").state == "off"
+    assert float(hass.states.get("sensor.chauffage_sur_mesure_tempo_kwh_price").state) == pytest.approx(0.7295)
+    assert hass.states.get("sensor.chauffage_sur_mesure_tempo_red_days_left").state == "16"
+    assert hass.states.get("binary_sensor.chauffage_sur_mesure_tempo_source_problem").state == "off"
     assert coordinateur.tempo == ("rouge", False)
     # Grille du radiateur : rouge HP coupé
     assert "Tempo" in (coordinateur._condition_fausse(coordinateur.config.chauffages[RADIATEUR], "winter", dt_util.now()) or "")
@@ -77,7 +77,7 @@ async def test_service_en_ligne_puis_panne(hass: HomeAssistant, hass_storage, fr
     await avancer(hass, freezer, 60)
     assert coordinateur.tempo[0] == "rouge"
     assert coordinateur.etat_tempo() == "degrade"
-    assert hass.states.get("binary_sensor.chauffage_intelligent_tempo_source_problem").state == "on"
+    assert hass.states.get("binary_sensor.chauffage_sur_mesure_tempo_source_problem").state == "on"
 
     # Mercredi 7 h : couleur inconnue → réglage de secours du radiateur et message clair
     freezer.move_to(lundi(7) + timedelta(days=2))
@@ -87,7 +87,7 @@ async def test_service_en_ligne_puis_panne(hass: HomeAssistant, hass_storage, fr
     assert coordinateur.etat_tempo() == "panne"
     raison = coordinateur._condition_fausse(coordinateur.config.chauffages[RADIATEUR], "winter", dt_util.now()) or ""
     assert "secours" in raison
-    await client.send_json({"id": 1, "type": "chauffage_intelligent/carte"})
+    await client.send_json({"id": 1, "type": "chauffage_sur_mesure/carte"})
     reponse = await client.receive_json()
     assert "pas une panne de l'intégration" in reponse["result"]["tempo"]["alerte"]
 

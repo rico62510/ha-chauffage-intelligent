@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Chauffage intelligent",
-        "description": "Fügt die Heizungsverwaltung hinzu. Zeitpläne, Vorlagen und Heizungen werden danach im Panel der Integration eingestellt."
+        "title": "Chauffage intelligent sur mesure",
+        "description": "Fügt die Heizungsverwaltung hinzu. Zeitpläne, Vorlagen und Heizungen werden danach im Panel der Integration eingestellt. Ist die frühere Integration „Chauffage intelligent“ (Version 0.21 oder älter) installiert, werden ihre Einstellungen, ihr Verlauf und ihre Entitäten automatisch übernommen."
       }
     },
     "abort": {
-      "single_instance_allowed": "Chauffage intelligent ist bereits konfiguriert."
+      "single_instance_allowed": "Chauffage intelligent sur mesure ist bereits konfiguriert."
     }
   },
   "entity": {

@@ -40,8 +40,8 @@ const hass = {
   states: { "switch.cumulus": { state: "on" }, "climate.poele_salon": { state: "heat" } },
   callWS: async (msg) => {
     ws.push(msg.type);
-    if (msg.type === "chauffage_intelligent/carte") return donnees;
-    if (msg.type === "chauffage_intelligent/couts") {
+    if (msg.type === "chauffage_sur_mesure/carte") return donnees;
+    if (msg.type === "chauffage_sur_mesure/couts") {
       const n = msg.periode === "12m" ? 12 : msg.periode === "31j" ? 31 : 7;
       return { periode: msg.periode, postes: [["chauffage", "Électricité chauffage"], ["pellets", "Pellets"], ["hc", "Chauffe-eau en heures creuses"], ["solaire", "Gain solaire"]],
         barres: Array.from({ length: n }, (_, i) => ({ cle: msg.periode === "12m" ? `2026-${String(i + 1).padStart(2, "0")}` : `2026-12-${String(i + 1).padStart(2, "0")}`,
@@ -61,14 +61,14 @@ const hass = {
   },
   callService: async (d, s, data) => { appels.push([d, s, data]); },
 };
-const code = fs.readFileSync("./custom_components/chauffage_intelligent/frontend/carte.js", "utf8");
+const code = fs.readFileSync("./custom_components/chauffage_sur_mesure/frontend/carte.js", "utf8");
 w.eval(code);
 w.eval(code); // double chargement toléré
 const attendre = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const verifier = (cond, msg) => { if (!cond) { console.error("ÉCHEC :", msg); process.exit(1); } console.log("ok", msg); };
 
 // --- Vue Sections, sans configuration de sections
-const carte = w.document.createElement("chauffage-intelligent-carte");
+const carte = w.document.createElement("chauffage-sur-mesure-carte");
 carte.setConfig({ titre: "Maison" });
 w.document.body.appendChild(carte);
 carte.hass = hass;
@@ -105,7 +105,7 @@ verifier(carte.shadowRoot.querySelector('[data-entite="switch.cumulus"]'), "sect
 // --- Actions
 carte.shadowRoot.querySelector('[data-mode="present_force"]').click();
 await attendre();
-verifier(JSON.stringify(appels.at(-1)) === JSON.stringify(["chauffage_intelligent", "definir_mode", { mode: "present_force" }]), "changement de mode");
+verifier(JSON.stringify(appels.at(-1)) === JSON.stringify(["chauffage_sur_mesure", "definir_mode", { mode: "present_force" }]), "changement de mode");
 carte.shadowRoot.getElementById("arret").click();
 await attendre();
 verifier(appels.at(-1)[2]?.mode === "arret", "bouton Arrêt");
@@ -161,11 +161,11 @@ verifier(carte.shadowRoot.querySelectorAll(".histogramme g").length === 12, "12 
 verifier(carte.shadowRoot.querySelectorAll(".histogramme text.montant:not(.gain)").length === 12, "12 mois : un total par barre");
 
 // --- Éditeur visuel
-const editeur = w.customElements.get("chauffage-intelligent-carte").getConfigElement();
+const editeur = w.customElements.get("chauffage-sur-mesure-carte").getConfigElement();
 w.document.body.appendChild(editeur);
 let publie = null;
 editeur.addEventListener("config-changed", (e) => { publie = e.detail.config; });
-editeur.setConfig({ type: "custom:chauffage-intelligent-carte", titre: "Maison" });
+editeur.setConfig({ type: "custom:chauffage-sur-mesure-carte", titre: "Maison" });
 editeur.hass = hass;
 await attendre();
 editeur.shadowRoot.querySelector('[data-action="ajouter-section"]').click();
@@ -209,7 +209,7 @@ verifier(auto.textContent.includes("Garage") && auto.textContent.includes("Hors 
 const tempoBureau = [...carte.shadowRoot.querySelectorAll("[data-lien]")].find((g) => g.dataset.lien.includes("radiateur_bureau") && g.dataset.lien.includes("tempo"));
 verifier(tempoBureau && tempoBureau.textContent.includes("ouvert"), "automate : contact Tempo ouvert sur le bureau");
 tempoBureau.dispatchEvent(new w.Event("click"));
-verifier(adresses.at(-1) === "/chauffage-intelligent?onglet=chauffages&chauffage=climate.radiateur_bureau&rubrique=tempo", "automate : lien vers la configuration Tempo du chauffage");
+verifier(adresses.at(-1) === "/chauffage-sur-mesure?onglet=chauffages&chauffage=climate.radiateur_bureau&rubrique=tempo", "automate : lien vers la configuration Tempo du chauffage");
 carte.shadowRoot.querySelector('[data-selection="climate.radiateur_bureau"]').dispatchEvent(new w.Event("click"));
 await attendre();
 verifier(carte.shadowRoot.getElementById("bille").dataset.arret === "326", "automate : la bille s'arrête au contact Tempo");
@@ -262,7 +262,7 @@ verifier(!carte.shadowRoot.querySelector(".alerte-tempo"), "Tempo : pas d'averti
 
 // 0.20.3 : nouvelle version installée → la page se recharge seule, une fois par version
 let rechargements = 0;
-w.chauffageIntelligentRecharger = () => { rechargements += 1; };
+w.chauffageSurMesureRecharger = () => { rechargements += 1; };
 donnees.version = "9.9.9";
 await carte._lire();
 await carte._lire();
@@ -272,7 +272,7 @@ delete donnees.version;
 // 0.21.0 : multilingue — la carte suit la langue de l'utilisateur dans Home Assistant
 w.fetch = async (url) => {
   const langue = String(url).match(/langues\/(\w+)\.json/)[1];
-  return { ok: true, json: async () => JSON.parse(fs.readFileSync("./custom_components/chauffage_intelligent/frontend/langues/" + langue + ".json", "utf8")) };
+  return { ok: true, json: async () => JSON.parse(fs.readFileSync("./custom_components/chauffage_sur_mesure/frontend/langues/" + langue + ".json", "utf8")) };
 };
 carte.setConfig({ titre: "" });
 carte._hass = { ...hass, locale: { language: "en" } };

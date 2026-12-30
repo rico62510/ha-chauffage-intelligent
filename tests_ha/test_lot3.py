@@ -12,7 +12,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 
-from custom_components.chauffage_intelligent import coordinateur as module_coordinateur
+from custom_components.chauffage_sur_mesure import coordinateur as module_coordinateur
 from homeassistant.core import HomeAssistant
 
 from .test_lot2 import POELE, RADIATEUR, avancer, configuration_lot2, demarrer, lundi
@@ -110,7 +110,7 @@ async def test_cascade_solaire_leve_tempo_et_pilote_fil_pilote_et_relais(
     hass.states.async_set("sensor.rte_tempo_couleur_actuelle", "Rouge")  # rouge HP : radiateur coupé
     await avancer(hass, freezer, 5)
     assert coordinateur.decisions[RADIATEUR].consigne == 7  # coupé par Tempo
-    assert hass.states.get("sensor.chauffage_intelligent_solar_surplus").state == "1800"
+    assert hass.states.get("sensor.chauffage_sur_mesure_solar_surplus").state == "1800"
 
     for _ in range(5):
         await avancer(hass, freezer, 60)
@@ -219,7 +219,7 @@ async def test_les_delais_sont_respectes_a_la_seconde_pres(hass: HomeAssistant, 
     async_mock_service(hass, "climate", "set_temperature")
     entree = await demarrer(hass, hass_storage, config)
     coordinateur = entree.runtime_data
-    mode = "sensor.chauffage_intelligent_effective_mode"
+    mode = "sensor.chauffage_sur_mesure_effective_mode"
 
     # Eric part à 10h00m20 (recalcul 3 s plus tard) : Absent attendu vers 10h01m24
     hass.states.async_set("sensor.distance_eric", "25", {"unit_of_measurement": "km"})
@@ -319,21 +319,21 @@ async def test_modifier_une_partie_de_la_configuration(hass: HomeAssistant, hass
     async_mock_service(hass, "climate", "set_hvac_mode")
     async_mock_service(hass, "climate", "set_temperature")
     entree = await demarrer(hass, hass_storage, configuration_lot2())
-    await client.send_json({"id": 1, "type": "chauffage_intelligent/modifier", "chemin": "reglages.solaire",
+    await client.send_json({"id": 1, "type": "chauffage_sur_mesure/modifier", "chemin": "reglages.solaire",
                             "valeurs": {"delai_activation_min": 3, "tampon_soc": 90}})
     reponse = await client.receive_json()
     assert reponse["success"] and reponse["result"]["tampon_soc"] == 90
     assert entree.runtime_data.config.reglages.solaire.delai_activation_min == 3
     assert len(entree.runtime_data.config.chauffages) == len(configuration_lot2()["chauffages"])
-    await client.send_json({"id": 2, "type": "chauffage_intelligent/modifier", "chemin": "reglages.solaire",
+    await client.send_json({"id": 2, "type": "chauffage_sur_mesure/modifier", "chemin": "reglages.solaire",
                             "valeurs": {"bidon": 1}})
     assert (await client.receive_json())["error"]["code"] == "cle_inconnue"
-    await client.send_json({"id": 3, "type": "chauffage_intelligent/modifier", "chemin": "inexistant",
+    await client.send_json({"id": 3, "type": "chauffage_sur_mesure/modifier", "chemin": "inexistant",
                             "valeurs": {}})
     assert (await client.receive_json())["error"]["code"] == "chemin_inconnu"
     # 0.18.4 : élément d'une liste désigné par son entity_id (avec son point)
     chauffage = configuration_lot2()["chauffages"][0]["entity_id"]
-    await client.send_json({"id": 4, "type": "chauffage_intelligent/modifier",
+    await client.send_json({"id": 4, "type": "chauffage_sur_mesure/modifier",
                             "chemin": f"chauffages.{chauffage}", "valeurs": {"temperature_hors_gel": 8}})
     reponse = await client.receive_json()
     assert reponse["success"] and reponse["result"]["temperature_hors_gel"] == 8
@@ -342,7 +342,7 @@ async def test_modifier_une_partie_de_la_configuration(hass: HomeAssistant, hass
 
 def test_arrondi_au_pas_de_publication():
     """0.13.2 : surplus publié à 10 W près, stocks et euros à 0,1 près."""
-    from custom_components.chauffage_intelligent.sensor import arrondir_au_pas
+    from custom_components.chauffage_sur_mesure.sensor import arrondir_au_pas
     assert arrondir_au_pas(402.0628163461107, 10) == 400 and isinstance(arrondir_au_pas(406.0, 10), int)
     assert arrondir_au_pas(7.79, 0.1) == 7.8 and arrondir_au_pas(None, 0.1) is None
     assert arrondir_au_pas(-0.04, 0.1) == 0.0
@@ -401,7 +401,7 @@ async def test_forcage_du_cumulus(hass: HomeAssistant, hass_storage, freezer, ha
     c = entree.runtime_data
     interrupteur = next(e for e in hass.states.async_all("switch") if "forc" in e.entity_id)
     assert interrupteur.state == "off"
-    await hass.services.async_call("chauffage_intelligent", "forcer_chauffe",
+    await hass.services.async_call("chauffage_sur_mesure", "forcer_chauffe",
                                    {"entity_id": "switch.cumulus", "duree": 30}, blocking=True)
     assert any(a.data["entity_id"] == "switch.cumulus" for a in allumer)
     hass.states.async_set("switch.cumulus", "on")
@@ -417,7 +417,7 @@ async def test_forcage_du_cumulus(hass: HomeAssistant, hass_storage, freezer, ha
     # Durée proposée (45 min, celle de l'interrupteur), puis arrêt depuis le panneau
     await c.async_forcer("switch.cumulus")
     assert c.infos_forcages()["switch.cumulus"]["restant_min"] == 45
-    await client.send_json_auto_id({"type": "chauffage_intelligent/forcer", "entity_id": "switch.cumulus", "arreter": True})
+    await client.send_json_auto_id({"type": "chauffage_sur_mesure/forcer", "entity_id": "switch.cumulus", "arreter": True})
     reponse = await client.receive_json()
     assert reponse["success"] and reponse["result"]["forcages"] == {}
     assert any("Forçage arrêté à la demande" in e["texte"] for e in c.journal)

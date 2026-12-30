@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Chauffage intelligent",
-        "description": "Aggiunge la gestione del riscaldamento. Pianificazioni, modelli e riscaldamenti si impostano poi nel pannello dell'integrazione."
+        "title": "Chauffage intelligent sur mesure",
+        "description": "Aggiunge la gestione del riscaldamento. Pianificazioni, modelli e riscaldamenti si impostano poi nel pannello dell'integrazione. Se è installata la vecchia integrazione «Chauffage intelligent» (versione 0.21 o precedente), le sue impostazioni, la sua cronologia e le sue entità vengono riprese automaticamente."
       }
     },
     "abort": {
-      "single_instance_allowed": "Chauffage intelligent è già configurato."
+      "single_instance_allowed": "Chauffage intelligent sur mesure è già configurato."
     }
   },
   "entity": {
