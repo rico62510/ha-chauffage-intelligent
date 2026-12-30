@@ -112,3 +112,18 @@ def test_pieces_jamais_chauffees_ne_portent_pas_de_deperditions():
     r = simuler(heures, reglages(), -1.0, h_appris=H)
     assert r["simule"]["chaleur_kwh"] == pytest.approx(-H * 168)
     assert [p["id"] for p in r["pieces"]] == ["salon"]
+
+
+def test_la_consigne_la_plus_haute_de_la_piece_mene():
+    # Au salon, un radiateur d'appoint réglé à 16 °C à côté du chauffage principal à 20 °C :
+    # la pièce suit 20 °C, la baisse s'applique entièrement
+    regl = ReglagesBilan(surface_m2=100, pieces=[
+        Piece("salon", "Salon", 60, ["climate.salon", "climate.appoint"]), Piece("bureau", "Bureau", 40, ["climate.bureau"]),
+    ])
+    heures = semaine()
+    for h in heures:
+        h["pieces"]["climate.appoint"] = [20.0, 16.0, 16.0, 0.01, 0.0, 0.01, 0.01, 1.0, 0.0, 0.0, 0.002, 1.0]
+    r = simuler(heures, regl, -1.0, h_appris=H)
+    assert r["simule"]["chaleur_kwh"] == pytest.approx(-H * 168)
+    salon = next(p for p in r["pieces"] if p["id"] == "salon")
+    assert salon["chaleur_kwh"] == pytest.approx(-H * 0.6 * 168)

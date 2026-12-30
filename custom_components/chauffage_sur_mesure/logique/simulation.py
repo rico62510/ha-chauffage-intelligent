@@ -10,18 +10,18 @@ Modèle (volontairement simple, le même que l'onglet Analyse) :
   (coefficient de déperdition). ``H`` vient de l'apprentissage s'il est fiable, sinon
   de la période elle-même (chaleur + apports gratuits) / degrés-heures — sur plusieurs
   jours, la chaleur stockée le soir et rendue la nuit s'équilibre ;
-* chaque chauffage représente la part de surface de sa pièce (partagée entre les
-  chauffages de la pièce), parmi les chauffages qui ont réellement chauffé sur la période ;
-* chaque heure où le chauffage avait une consigne, l'intérieur simulé suit la nouvelle
+* chaque pièce réellement chauffée sur la période porte une part des déperditions
+  proportionnelle à sa surface ; sa consigne est la plus haute de ses chauffages en
+  marche (au salon, le poêle mène, pas les radiateurs d'appoint réglés plus bas) ;
+* chaque heure où la pièce avait une consigne, l'intérieur simulé suit la nouvelle
   consigne dans la limite de l'écart demandé : baisser la consigne ne change rien si la
   pièce était déjà plus fraîche que la nouvelle consigne ; la monter ne change rien si
   elle était déjà plus chaude ;
-* une baisse ne peut pas économiser, sur une journée, plus que la chaleur que le
-  chauffage a réellement fournie ce jour-là (un chauffage arrêté n'économise rien) ;
+* une baisse ne peut pas économiser, sur une journée, plus que la chaleur que la pièce
+  a réellement reçue ce jour-là (une pièce non chauffée n'économise rien) ;
 * la chaleur gagnée ou économisée est payée au « mélange » réel du chauffage sur la
-  période : électricité achetée (au prix réel, solaire compris) et combustible (au prix
-  du stock), dans les proportions où il a chauffé ; un chauffage qui n'a pas chauffé
-  prend le mélange moyen de la maison.
+  période dans la pièce : électricité achetée (au prix réel, solaire compris) et
+  combustible (au prix du stock), dans les proportions où elle a été chauffée.
 
 L'inertie (temps de remise en température) et l'effet sur l'humidité ou le confort ne
 sont pas simulés : le résultat est un ordre de grandeur, d'autant plus juste que la
@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .analyse import I, _col, _poids_chauffages, _t_int, chaleur_heure, corriger_combustibles, gains_internes
+from .analyse import I, _col, _t_int, chaleur_heure, corriger_combustibles, gains_internes
 from .bilan import ReglagesBilan
 from .textes import tr
 
@@ -139,22 +139,26 @@ def simuler(
     if not heures or h is None:
         return {"possible": False, "heures": len(heures),
                 "raison": tr("Pas assez de mesures sur la période pour estimer les déperditions de la maison.")}
-    poids = _poids_chauffages(reglages)
-    if piece:
-        p = next((x for x in reglages.pieces if x.id == piece), None)
-        if p is None:
-            return {"possible": False, "heures": len(heures), "raison": tr("Pièce inconnue.")}
-        visees = set(p.chauffages)
-    else:
-        visees = set(poids)
-    # 1. Mélange réel de chaque chauffage, et chaleur fournie par jour (plafond des économies)
+    # Unité de calcul : la pièce (sa consigne est la plus haute de ses chauffages en marche :
+    # au salon, le poêle à 20 °C mène, les radiateurs d'appoint à 16 °C n'y changent rien).
+    # Un chauffage rangé dans aucune pièce forme sa propre unité.
+    unite_de = {}
+    for e in {e for heure in heures for e in heure["pieces"]}:
+        p = reglages.piece_de(e)
+        unite_de[e] = p.id if p else e
+    surfaces = {p.id: p.surface_m2 for p in reglages.pieces}
+    noms = {p.id: (p.nom or p.id) for p in reglages.pieces}
+    if piece and piece not in surfaces:
+        return {"possible": False, "heures": len(heures), "raison": tr("Pièce inconnue.")}
+    # 1. Mélange réel de chaque pièce, et chaleur fournie par jour (plafond des économies)
     melanges: dict[str, _Melange] = {}
     chaleur_jour: dict[tuple[str, str], float] = {}
     for heure in heures:
         jour = heure["h"][:10]
         combustibles = _parts_combustible(heure, reglages)
         for e, v in heure["pieces"].items():
-            m = melanges.setdefault(e, _Melange())
+            u = unite_de[e]
+            m = melanges.setdefault(u, _Melange())
             m.chaleur_elec += v[I["chaleur_kwh"]] or 0.0
             m.achat_elec += v[I["achat_kwh"]] or 0.0
             m.eur_elec += v[I["eur"]] or 0.0
@@ -162,47 +166,58 @@ def simuler(
                 m.chaleur_stock[k] = m.chaleur_stock.get(k, 0.0) + c
                 m.quantite_stock[k] = m.quantite_stock.get(k, 0.0) + q
             fournie = (v[I["chaleur_kwh"]] or 0.0) + sum(c for c, _q in combustibles.get(e, {}).values())
-            chaleur_jour[(e, jour)] = chaleur_jour.get((e, jour), 0.0) + fournie
+            chaleur_jour[(u, jour)] = chaleur_jour.get((u, jour), 0.0) + fournie
     maison = _Melange()
     for m in melanges.values():
         maison.ajouter(m)
-    # Les déperditions de la maison sont compensées par les chauffages qui ont réellement
-    # chauffé : les parts de surface sont réparties entre eux seuls (une chambre jamais
-    # chauffée ne « porte » pas de déperditions que sa consigne pourrait changer).
-    actifs = {e: p for e, p in poids.items() if melanges.get(e) and melanges[e].chaleur > 0}
-    somme = sum(actifs.values())
-    if somme > 0:
-        poids = {e: p / somme for e, p in actifs.items()}
+    # Les déperditions de la maison sont compensées par les pièces réellement chauffées,
+    # au prorata de leur surface (une chambre jamais chauffée ne « porte » pas de
+    # déperditions que sa consigne pourrait changer).
+    actives = {u: (surfaces.get(u) or 1.0) for u, m in melanges.items() if m.chaleur > 0}
+    somme = sum(actives.values()) or 1.0
+    poids = {u: v / somme for u, v in actives.items()}
     # 2. Chaleur en plus ou en moins, heure par heure, plafonnée par jour pour une baisse
     delta_jour: dict[tuple[str, str], float] = {}
     heures_touchees = 0
     for heure in heures:
         touchee = False
+        par_unite: dict[str, list[float]] = {}  # unité -> [consigne la plus haute, somme t, n]
         for e, v in heure["pieces"].items():
-            if e not in visees or e not in poids:
-                continue
             consigne, t = v[I["consigne"]], v[I["t_int"]]
-            if consigne is None or t is None:
-                continue  # chauffage arrêté ou sans mesure : la consigne n'agit pas
+            if consigne is None:
+                continue  # chauffage arrêté : sa consigne n'agit pas
+            a = par_unite.setdefault(unite_de[e], [consigne, 0.0, 0])
+            a[0] = max(a[0], consigne)
+            if t is not None:
+                a[1] += t
+                a[2] += 1
+        for u, (consigne, somme_t, n) in par_unite.items():
+            if u not in poids or (piece and u != piece):
+                continue
+            t = (heure.get("pieces_t") or {}).get(u)
+            if t is None:
+                if not n:
+                    continue
+                t = somme_t / n
             nouvelle = consigne + ecart
             dt = max(ecart, min(0.0, nouvelle - t)) if ecart < 0 else min(ecart, max(0.0, nouvelle - t))
             if dt == 0:
                 continue
-            cle = (e, heure["h"][:10])
-            delta_jour[cle] = delta_jour.get(cle, 0.0) + h * poids[e] * dt
+            cle = (u, heure["h"][:10])
+            delta_jour[cle] = delta_jour.get(cle, 0.0) + h * poids[u] * dt
             touchee = True
         heures_touchees += touchee
-    # 3. Traduction en énergie achetée et en euros, par chauffage puis par pièce
+    # 3. Traduction en énergie achetée et en euros, par pièce
     total = {"chaleur_kwh": 0.0, "achat_elec_kwh": 0.0, "eur_elec": 0.0, "stocks": {}, "eur": 0.0}
-    par_chauffage: dict[str, dict[str, Any]] = {}
-    for (e, jour), dq in delta_jour.items():
+    par_unite_res: dict[str, dict[str, Any]] = {}
+    for (u, jour), dq in delta_jour.items():
         if dq < 0:
-            dq = max(dq, -chaleur_jour.get((e, jour), 0.0))
-        melange = melanges.get(e)
+            dq = max(dq, -chaleur_jour.get((u, jour), 0.0))
+        melange = melanges.get(u)
         if melange is None or melange.chaleur <= 0:
             melange = maison
         traduit = melange.traduire(dq, prix_stocks)
-        c = par_chauffage.setdefault(e, {"chaleur_kwh": 0.0, "eur": 0.0})
+        c = par_unite_res.setdefault(u, {"chaleur_kwh": 0.0, "eur": 0.0})
         c["chaleur_kwh"] += dq
         c["eur"] += traduit["eur"]
         total["chaleur_kwh"] += dq
@@ -217,13 +232,8 @@ def simuler(
     reel = {"chaleur_kwh": maison.chaleur, "achat_elec_kwh": maison.achat_elec, "eur_elec": maison.eur_elec,
             "stocks": {k: {"quantite": q, "eur": q * prix_stocks.get(k, 0.0)} for k, q in maison.quantite_stock.items()}}
     reel["eur"] = reel["eur_elec"] + sum(s["eur"] for s in reel["stocks"].values())
-    pieces = []
-    for p in reglages.pieces:
-        lignes = [par_chauffage[e] for e in p.chauffages if e in par_chauffage]
-        if not lignes:
-            continue
-        pieces.append({"id": p.id, "nom": p.nom, "chaleur_kwh": round(sum(x["chaleur_kwh"] for x in lignes), 2),
-                       "eur": round(sum(x["eur"] for x in lignes), 2)})
+    pieces = [{"id": u, "nom": noms.get(u, u), "chaleur_kwh": round(v["chaleur_kwh"], 2), "eur": round(v["eur"], 2)}
+              for u, v in par_unite_res.items()]
     pieces.sort(key=lambda x: x["eur"])
     arrondir = lambda d: {k: (round(v, 3) if isinstance(v, float) else  # noqa: E731
                               {s: {a: round(b, 3) for a, b in x.items()} for s, x in v.items()} if k == "stocks" else v)
