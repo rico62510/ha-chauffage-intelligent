@@ -518,7 +518,8 @@ Comment il calcule :
   (déperditions, en W/°C) : la valeur apprise sur 30 jours si elle est fiable, sinon celle
   mesurée sur la période ;
 - chaque pièce réellement chauffée porte une part des déperditions selon sa surface ;
-- seule une pièce tenue à sa consigne (à ±0,5 °C) suit le décalage : une pièce qui
+- seule une pièce tenue à sa consigne suit le décalage (jugé sur la journée : un poêle tient
+  sa consigne par cycles, avec dépassement puis arrêt) : une pièce qui
   n'atteignait pas sa consigne ne chauffera pas plus en la montant, une pièce chauffée par
   ailleurs au-dessus de sa consigne ne consommera pas moins en la baissant ; la consigne
   d'une pièce est la plus haute de ses chauffages en marche (au salon, le poêle mène, pas

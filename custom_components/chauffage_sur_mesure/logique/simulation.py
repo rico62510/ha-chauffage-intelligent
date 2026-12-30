@@ -14,7 +14,8 @@ Modèle (volontairement simple, le même que l'onglet Analyse) :
   proportionnelle à sa surface ; sa consigne est la plus haute de ses chauffages en
   marche (au salon, le poêle mène, pas les radiateurs d'appoint réglés plus bas) ;
 * chaque heure où la pièce avait une consigne, l'intérieur simulé suit la nouvelle
-  consigne seulement si la pièce était tenue à sa consigne (voir ``ecart_interieur``) :
+  consigne si la pièce a tenu sa consigne sur la journée (chauffée, et en moyenne pas plus
+  fraîche que sa consigne) ; sinon, heure par heure (voir ``ecart_interieur``) :
   une pièce qui n'atteignait pas sa consigne ne chauffera pas plus en la montant, une
   pièce chauffée par ailleurs au-dessus de sa consigne ne consommera pas moins en la
   baissant ;
@@ -46,11 +47,12 @@ TOLERANCE = 0.5  # °C : une pièce à moins de 0,5 °C de sa consigne est « te
 
 
 def ecart_interieur(t: float, consigne: float, ecart: float, chauffe: bool = False) -> float:
-    """Changement de la température intérieure (°C) si la consigne est décalée de ``ecart``.
+    """Changement de la température intérieure (°C) si la consigne est décalée de ``ecart``,
+    pour une heure d'une pièce qui n'a pas tenu sa consigne sur la journée.
 
     ``chauffe`` : la pièce a reçu de la chaleur de ses chauffages pendant l'heure.
 
-    * pièce tenue à sa consigne (à ±0,5 °C), ou au-dessus alors qu'elle chauffait
+    * pièce à sa consigne (à ±0,5 °C), ou au-dessus alors qu'elle chauffait
       (dépassement d'un poêle qui finit son cycle) : elle suit le décalage ;
     * pièce plus fraîche que sa consigne (chauffage au maximum, ou arrêté par une
       condition) : monter la consigne n'y change rien ; la baisser ne change quelque
@@ -202,15 +204,14 @@ def simuler(
     actives = {u: (surfaces.get(u) or 1.0) for u, m in melanges.items() if m.chaleur > 0}
     somme = sum(actives.values()) or 1.0
     poids = {u: v / somme for u, v in actives.items()}
-    # 2. Chaleur en plus ou en moins, heure par heure, plafonnée par jour pour une baisse
-    delta_jour: dict[tuple[str, str], float] = {}
-    heures_touchees = 0
+    # 2. Chaleur en plus ou en moins. La régulation se juge sur la journée, pas sur l'heure :
+    #    un poêle tient sa consigne par cycles (dépassement puis arrêt), une heure isolée
+    #    au-dessus ou en dessous ne dit rien. Une pièce chauffée ce jour-là et en moyenne
+    #    pas plus fraîche que sa consigne suit le décalage toutes ses heures de consigne ;
+    #    sinon on applique la règle heure par heure (``ecart_interieur``).
+    releves: dict[tuple[str, str], list[tuple[float, float]]] = {}  # (unité, jour) -> [(t, consigne)]
     for heure in heures:
-        touchee = False
         par_unite: dict[str, list[float]] = {}  # unité -> [consigne la plus haute, somme t, n]
-        combustibles = _parts_combustible(heure, reglages)
-        chauffees = {unite_de[e] for e, v in heure["pieces"].items()
-                     if (v[I["chaleur_kwh"]] or 0.0) > 0.01 or sum(c for c, _q in combustibles.get(e, {}).values()) > 0.01}
         for e, v in heure["pieces"].items():
             consigne, t = v[I["consigne"]], v[I["t_int"]]
             if consigne is None:
@@ -228,13 +229,18 @@ def simuler(
                 if not n:
                     continue
                 t = somme_t / n
-            dt = ecart_interieur(t, consigne, ecart, u in chauffees)
+            releves.setdefault((u, heure["h"][:10]), []).append((t, consigne))
+    delta_jour: dict[tuple[str, str], float] = {}
+    heures_touchees = 0
+    for (u, jour), lignes in releves.items():
+        chauffee = chaleur_jour.get((u, jour), 0.0) > 0.05
+        tenue = chauffee and sum(t - c for t, c in lignes) / len(lignes) >= -TOLERANCE
+        for t, c in lignes:
+            dt = ecart if tenue else ecart_interieur(t, c, ecart)
             if dt == 0:
                 continue
-            cle = (u, heure["h"][:10])
-            delta_jour[cle] = delta_jour.get(cle, 0.0) + h * poids[u] * dt
-            touchee = True
-        heures_touchees += touchee
+            delta_jour[(u, jour)] = delta_jour.get((u, jour), 0.0) + h * poids[u] * dt
+            heures_touchees += 1
     # 3. Traduction en énergie achetée et en euros, par pièce
     total = {"chaleur_kwh": 0.0, "achat_elec_kwh": 0.0, "eur_elec": 0.0, "stocks": {}, "eur": 0.0}
     par_unite_res: dict[str, dict[str, Any]] = {}
