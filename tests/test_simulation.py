@@ -127,3 +127,13 @@ def test_la_consigne_la_plus_haute_de_la_piece_mene():
     assert r["simule"]["chaleur_kwh"] == pytest.approx(-H * 168)
     salon = next(p for p in r["pieces"] if p["id"] == "salon")
     assert salon["chaleur_kwh"] == pytest.approx(-H * 0.6 * 168)
+
+
+def test_ecart_interieur():
+    from logique.simulation import ecart_interieur
+    assert ecart_interieur(20.0, 20.0, -1.0) == -1.0  # tenue à la consigne : suit
+    assert ecart_interieur(20.3, 20.0, 1.0) == 1.0
+    assert ecart_interieur(18.0, 20.0, 1.0) == 0.0  # n'atteignait pas sa consigne : monter ne sert à rien
+    assert ecart_interieur(18.0, 20.0, -3.0) == pytest.approx(-1.0)  # 17 °C : 1 °C sous la pièce
+    assert ecart_interieur(22.0, 20.0, -1.0) == 0.0  # chauffée par ailleurs : baisser ne change rien
+    assert ecart_interieur(22.0, 20.0, 3.0) == pytest.approx(1.0)

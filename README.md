@@ -517,10 +517,14 @@ Comment il calcule :
 - la maison perd une quantité de chaleur proportionnelle à l'écart intérieur–extérieur
   (déperditions, en W/°C) : la valeur apprise sur 30 jours si elle est fiable, sinon celle
   mesurée sur la période ;
-- chaque chauffage représente la part de surface de sa pièce ;
-- une pièce déjà plus fraîche que la nouvelle consigne (ou plus chaude, pour une hausse)
-  n'est pas touchée ; un chauffage arrêté n'économise rien, et une baisse ne peut pas
-  économiser plus que la chaleur réellement fournie ce jour-là ;
+- chaque pièce réellement chauffée porte une part des déperditions selon sa surface ;
+- seule une pièce tenue à sa consigne (à ±0,5 °C) suit le décalage : une pièce qui
+  n'atteignait pas sa consigne ne chauffera pas plus en la montant, une pièce chauffée par
+  ailleurs au-dessus de sa consigne ne consommera pas moins en la baissant ; la consigne
+  d'une pièce est la plus haute de ses chauffages en marche (au salon, le poêle mène, pas
+  les radiateurs d'appoint réglés plus bas) ;
+- une pièce non chauffée n'économise rien, et une baisse ne peut pas économiser plus que la
+  chaleur réellement reçue ce jour-là ;
 - la chaleur en plus ou en moins est payée au mélange réel de chaque chauffage
   (électricité au prix réel, solaire compris ; combustible au prix du stock).
 

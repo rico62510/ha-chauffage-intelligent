@@ -2586,7 +2586,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
         ${this._boutonAttente("simuler", tr("Simuler"), tr("Simulation en cours…"), "principal petit")}
       </div>
       ${resultat}
-      <p class="aide">${tr("Ordre de grandeur : une pièce déjà plus fraîche que la nouvelle consigne (ou plus chaude, pour une hausse) n'est pas touchée, un chauffage arrêté n'économise rien, et la remise en température (inertie) n'est pas simulée. Plus la période est longue, plus le résultat est juste.")}</p>
+      <p class="aide">${tr("Ordre de grandeur : seule une pièce tenue à sa consigne suit le décalage. Une pièce qui n'atteignait pas sa consigne ne chauffera pas plus en la montant, une pièce chauffée par ailleurs au-dessus de sa consigne ne consommera pas moins en la baissant, et un chauffage arrêté n'économise rien. La remise en température (inertie) n'est pas simulée : plus la période est longue, plus le résultat est juste.")}</p>
     </section>`;
   }
 

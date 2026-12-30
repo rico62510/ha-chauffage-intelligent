@@ -14,9 +14,10 @@ Modèle (volontairement simple, le même que l'onglet Analyse) :
   proportionnelle à sa surface ; sa consigne est la plus haute de ses chauffages en
   marche (au salon, le poêle mène, pas les radiateurs d'appoint réglés plus bas) ;
 * chaque heure où la pièce avait une consigne, l'intérieur simulé suit la nouvelle
-  consigne dans la limite de l'écart demandé : baisser la consigne ne change rien si la
-  pièce était déjà plus fraîche que la nouvelle consigne ; la monter ne change rien si
-  elle était déjà plus chaude ;
+  consigne seulement si la pièce était tenue à sa consigne (voir ``ecart_interieur``) :
+  une pièce qui n'atteignait pas sa consigne ne chauffera pas plus en la montant, une
+  pièce chauffée par ailleurs au-dessus de sa consigne ne consommera pas moins en la
+  baissant ;
 * une baisse ne peut pas économiser, sur une journée, plus que la chaleur que la pièce
   a réellement reçue ce jour-là (une pièce non chauffée n'économise rien) ;
 * la chaleur gagnée ou économisée est payée au « mélange » réel du chauffage sur la
@@ -39,6 +40,27 @@ from .textes import tr
 
 ECART_MAX = 5.0  # °C, de part et d'autre
 DH_MIN = 24.0  # degrés-heures minimum pour mesurer H sur la période
+
+
+TOLERANCE = 0.5  # °C : une pièce à moins de 0,5 °C de sa consigne est « tenue » à la consigne
+
+
+def ecart_interieur(t: float, consigne: float, ecart: float) -> float:
+    """Changement de la température intérieure (°C) si la consigne est décalée de ``ecart``.
+
+    * pièce tenue à sa consigne (à ±0,5 °C) : elle suit le décalage ;
+    * pièce plus fraîche que sa consigne (chauffage au maximum, ou arrêté par une
+      condition) : monter la consigne n'y change rien ; la baisser ne change quelque
+      chose que si la nouvelle consigne passe sous la température de la pièce ;
+    * pièce plus chaude que sa consigne (apports gratuits, chaleur venue d'à côté) : la
+      baisser n'y change rien ; la monter ne compte qu'au-delà de la température atteinte.
+    """
+    nouvelle = consigne + ecart
+    if t < consigne - TOLERANCE:
+        return min(0.0, nouvelle - t) if ecart < 0 else 0.0
+    if t > consigne + TOLERANCE:
+        return max(0.0, nouvelle - t) if ecart > 0 else 0.0
+    return ecart
 
 
 def _mesurer_h(heures: list[dict[str, Any]], reglages: ReglagesBilan) -> tuple[float | None, int]:
@@ -199,8 +221,7 @@ def simuler(
                 if not n:
                     continue
                 t = somme_t / n
-            nouvelle = consigne + ecart
-            dt = max(ecart, min(0.0, nouvelle - t)) if ecart < 0 else min(ecart, max(0.0, nouvelle - t))
+            dt = ecart_interieur(t, consigne, ecart)
             if dt == 0:
                 continue
             cle = (u, heure["h"][:10])
