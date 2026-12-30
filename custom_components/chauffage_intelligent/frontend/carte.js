@@ -33,7 +33,29 @@
  * Configuration visuelle : éditeur « chauffage-intelligent-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.20.2";
+const VERSION_CARTE = "0.20.3";
+
+/**
+ * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
+ * (et l'ancienne icône) tant que la page n'est pas rechargée ; dès que la version installée
+ * diffère de la version chargée, la page est rechargée une seule fois par version (mémorisé
+ * pour la session, afin de ne jamais boucler si le serveur sert encore l'ancien fichier).
+ * Renvoie true si le rechargement est lancé.
+ */
+function rechargerSiPerime(installee, chargee, permis = true) {
+  if (!installee || installee === chargee || !permis) return false;
+  const cle = `chauffage_intelligent_rechargement_${installee}`;
+  try {
+    if (window.sessionStorage.getItem(cle)) return false;
+    window.sessionStorage.setItem(cle, "1");
+  } catch (_erreur) {
+    return false; // stockage refusé : on laisse le bandeau d'avertissement
+  }
+  console.info(`Chauffage intelligent : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
+  // Point d'accroche pour les tests (jsdom ne sait pas recharger une page)
+  (window.chauffageIntelligentRecharger || (() => window.location.reload()))();
+  return true;
+}
 const DOMAINE = "chauffage_intelligent";
 
 const LIBELLES_EFFECTIFS = { arret: "Arrêt", absent: "Absent", present: "Présent" };
@@ -228,6 +250,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
     try {
       this._donnees = await this._hass.callWS({ type: `${DOMAINE}/carte` });
       this._erreur = null;
+      if (rechargerSiPerime(this._donnees.version, VERSION_CARTE)) return;
     } catch (erreur) {
       this._erreur = erreur?.message || "Intégration Chauffage intelligent indisponible";
     }

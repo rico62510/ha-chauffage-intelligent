@@ -41,6 +41,7 @@ async def async_enregistrer_panneau(hass: HomeAssistant) -> None:
         hass.data[_CLE_STATIQUE] = True
 
     version = await hass.async_add_executor_job(_version)
+    hass.data[f"{DOMAIN}_version"] = version  # 0.20.3 : donnée à la carte (rechargement automatique)
     # Lot 4 : carte du tableau de bord chargée sur tous les tableaux de bord
     # (type: custom:chauffage-intelligent-carte), sans ressource à déclarer à la main.
     url_carte = f"{URL_STATIQUE}/carte.js?v={version}"

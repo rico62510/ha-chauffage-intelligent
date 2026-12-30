@@ -14,7 +14,29 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.20.2";
+const VERSION_PANNEAU = "0.20.3";
+
+/**
+ * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
+ * (et l'ancienne icône) tant que la page n'est pas rechargée ; dès que la version installée
+ * diffère de la version chargée, la page est rechargée une seule fois par version (mémorisé
+ * pour la session, afin de ne jamais boucler si le serveur sert encore l'ancien fichier).
+ * Renvoie true si le rechargement est lancé.
+ */
+function rechargerSiPerime(installee, chargee, permis = true) {
+  if (!installee || installee === chargee || !permis) return false;
+  const cle = `chauffage_intelligent_rechargement_${installee}`;
+  try {
+    if (window.sessionStorage.getItem(cle)) return false;
+    window.sessionStorage.setItem(cle, "1");
+  } catch (_erreur) {
+    return false; // stockage refusé : on laisse le bandeau d'avertissement
+  }
+  console.info(`Chauffage intelligent : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
+  // Point d'accroche pour les tests (jsdom ne sait pas recharger une page)
+  (window.chauffageIntelligentRecharger || (() => window.location.reload()))();
+  return true;
+}
 /** Sous-onglets de l'onglet Énergie : [identifiant, libellé]. */
 // Sous-onglets de l'onglet Surplus solaire (0.16.5)
 const SOUS_ONGLETS_SOLAIRE = [
@@ -567,6 +589,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
    */
   set panel(valeur) {
     this._versionInstallee = valeur?.config?.version || null;
+    // 0.20.3 : rechargement automatique, sauf si des modifications ne sont pas enregistrées
+    rechargerSiPerime(this._versionInstallee, VERSION_PANNEAU, !this._modifie);
   }
 
   /** Propriétés fournies par Home Assistant, non utilisées. */
@@ -1498,7 +1522,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     // Panneau en cache : le navigateur garde l'ancien code tant que la page n'est pas rechargée.
     const perime = this._versionInstallee && this._versionInstallee !== VERSION_PANNEAU
       ? `<div class="carte alerte"><strong>Une nouvelle version (${esc(this._versionInstallee)}) est installée</strong>, mais votre navigateur affiche encore la ${VERSION_PANNEAU}.
-          Rechargez complètement la page (Ctrl+F5) avant de modifier quoi que ce soit.</div>` : "";
+          ${this._modifie ? "Enregistrez vos modifications, puis rechargez la page (Ctrl+F5)." : "Rechargez complètement la page (Ctrl+F5) avant de modifier quoi que ce soit."}</div>` : "";
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
       <div class="page">${this._rendreEntete()}${perime}${contenu}</div>${this._rendreBarreEnregistrement()}`;
     this._verrouiller();

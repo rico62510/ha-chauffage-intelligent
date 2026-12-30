@@ -239,6 +239,7 @@ def ws_carte(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
                 "invite_fin": etat.invite_fin.isoformat() if etat.invite_fin else None,
             },
             "tempo": coordinateur.infos_tempo(),  # 0.20.0 : source, état, alerte, lendemain
+            "version": hass.data.get(f"{DOMAIN}_version"),  # 0.20.3 : carte restée en cache ?
             "saison": coordinateur.saison(),
             "temperature_exterieure": coordinateur.temperature_exterieure,
             "personnes_presentes": [m.nom for m in coordinateur.mesures_personnes if m.present],

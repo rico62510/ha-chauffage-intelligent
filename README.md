@@ -50,7 +50,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.20.2** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.20.3** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -433,6 +433,13 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_intelligent/exporter` (administrateur).
+
+## Rechargement automatique après une mise à jour (version 0.20.3)
+
+* La carte et le panneau comparent leur version à la version installée : après une mise à jour
+  et le redémarrage de Home Assistant, la page se recharge seule (une fois par version), plus
+  besoin de Ctrl+F5. Le panneau ne se recharge jamais avec des modifications non enregistrées :
+  il affiche alors un bandeau.
 
 ## Icône de l'intégration (version 0.20.2)
 

@@ -620,5 +620,20 @@ for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true
   ok((JSON.stringify(p._config) !== avant) === plannings, `${profil} : ajout de planning ${plannings ? "permis" : "refusé"}`);
   p.remove();
 }
+// 0.20.3 : panneau resté en cache → rechargement automatique, jamais avec des modifications en cours
+{
+  let rechargements = 0;
+  w.chauffageIntelligentRecharger = () => { rechargements += 1; };
+  const brouillon = el._original;
+  el._original = JSON.stringify(el._config); // aucune modification en cours
+  el.panel = { config: { version: "8.8.8" } };
+  el.panel = { config: { version: "8.8.8" } };
+  ok(rechargements === 1, "panneau : un seul rechargement automatique par version");
+  el._original = "{}"; // simule une modification non enregistrée
+  el.panel = { config: { version: "7.7.7" } };
+  ok(rechargements === 1, "panneau : pas de rechargement avec des modifications non enregistrées");
+  el._original = brouillon;
+  el.panel = { config: { version: null } };
+}
 if (erreurs.length) throw new Error(`ÉCHEC : ${erreurs.length} erreur(s) JavaScript dans le panneau`);
 console.log("TOUT OK");

@@ -9,7 +9,7 @@ import fs from "fs";
 const virtualConsole = new VirtualConsole();
 const erreurs = [];
 virtualConsole.on("jsdomError", (e) => { erreurs.push(e); console.error(e.message); });
-const dom = new JSDOM(`<!DOCTYPE html><body></body>`, { runScripts: "outside-only", pretendToBeVisual: true, virtualConsole });
+const dom = new JSDOM(`<!DOCTYPE html><body></body>`, { url: "http://localhost/lovelace", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole });
 const w = dom.window;
 w.confirm = () => true;
 const appels = [];
@@ -259,6 +259,15 @@ donnees.tempo = { couleur: "rouge", heures_creuses: false, etat: "ok", alerte: "
 await carte._lire();
 await attendre();
 verifier(!carte.shadowRoot.querySelector(".alerte-tempo"), "Tempo : pas d'avertissement quand tout va bien");
+
+// 0.20.3 : nouvelle version installée → la page se recharge seule, une fois par version
+let rechargements = 0;
+w.chauffageIntelligentRecharger = () => { rechargements += 1; };
+donnees.version = "9.9.9";
+await carte._lire();
+await carte._lire();
+verifier(rechargements === 1, "version installée différente : un seul rechargement automatique");
+delete donnees.version;
 
 carte.remove();
 editeur.remove();
