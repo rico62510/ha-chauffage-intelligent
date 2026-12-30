@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.19.1";
+const VERSION_PANNEAU = "0.19.2";
 /** Sous-onglets de l'onglet Énergie : [identifiant, libellé]. */
 // Sous-onglets de l'onglet Surplus solaire (0.16.5)
 const SOUS_ONGLETS_SOLAIRE = [

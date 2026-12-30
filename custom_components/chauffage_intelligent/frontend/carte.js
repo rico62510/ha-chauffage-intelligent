@@ -33,7 +33,7 @@
  * Configuration visuelle : éditeur « chauffage-intelligent-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.19.1";
+const VERSION_CARTE = "0.19.2";
 const DOMAINE = "chauffage_intelligent";
 
 const LIBELLES_EFFECTIFS = { arret: "Arrêt", absent: "Absent", present: "Présent" };
@@ -820,8 +820,11 @@ class ChauffageIntelligentCarte extends HTMLElement {
       <line x1="20" y1="48" x2="${g.aigD}" y2="48" stroke="#B08D57" stroke-width="3"/>
       ${AX.map((x, i) => `<line x1="${x + 18}" y1="32" x2="${x + 18}" y2="${i === coupe ? 58 : 46}" stroke="${i === coupe ? "#D9483B" : "#D8C08A"}" stroke-width="3" stroke-linecap="round"/>
         <rect x="${x - 16}" y="70" width="32" height="34" rx="4" fill="#1C1F1B" stroke="#5A5F57"/><text x="${x}" y="116" class="auto-col">${CONTACTS[i][1]}</text>`).join("")}
-      <rect x="${g.aig - 60}" y="70" width="120" height="34" rx="4" fill="#1C1F1B" stroke="#5A5F57"/><text x="${g.aig}" y="116" class="auto-col">${echapper(AIGUILLAGE[choisi.etape] || "Consigne")}</text>
-      <circle id="bille" cx="20" cy="41" r="7" fill="#E0B341" stroke="#7A5A1E" stroke-width="1.5" data-arret="${coupe < 0 ? g.aig : AX[coupe]}"/></svg>`;
+      ${(() => { // 0.19.2 : bac final calé après le dernier contact (il chevauchait le bac « Plage »)
+        const x = AX[AX.length - 1] + 26, l = Math.max(64, g.aigD + 24 - x);
+        return `<rect x="${x}" y="70" width="${l}" height="34" rx="4" fill="#1C1F1B" stroke="#5A5F57"/><text x="${x + l / 2}" y="116" class="auto-col">${echapper(AIGUILLAGE[choisi.etape] || "Consigne")}</text>`;
+      })()}
+      <circle id="bille" cx="20" cy="41" r="7" fill="#E0B341" stroke="#7A5A1E" stroke-width="1.5" data-arret="${coupe < 0 ? Math.round(AX[AX.length - 1] + 26 + Math.max(64, g.aigD + 24 - AX[AX.length - 1] - 26) / 2) : AX[coupe]}"/></svg>`;
     return `<div class="automate">${entete}${armoires}${machine}
       <div class="legende"><span><i style="background:#D9483B"></i>Arrêt imposé</span><span><i style="background:#E8833A"></i>Arrêt levable à la main</span>
       <span><i style="background:#F2B33D"></i>Manuel</span><span><i style="background:#6FA8DC"></i>Invité / Absent</span><span><i style="background:#6FCF7A"></i>Planning</span></div>

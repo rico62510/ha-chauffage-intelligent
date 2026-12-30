@@ -1,11 +1,54 @@
 # Chauffage intelligent
 
-Intégration Home Assistant de gestion du chauffage : plannings, programmes
-saisonniers, modèles, modes (Arrêt, Absent, Présent, Invité, Présent forcé),
-puis Tempo, température extérieure, présence, ouvertures et surplus solaire
-dans les lots suivants.
+Chauffage intelligent optimise le fonctionnement de vos différents systèmes de
+chauffage (poêle à pellets, chaudière fuel ou gaz, pompe à chaleur, radiateurs et
+convecteurs électriques…). Son objectif : faire chauffer, à chaque moment de la
+journée, le système le plus économique, en particulier pour les abonnés Tempo qui
+produisent leur électricité (solaire, hydroélectricité…).
 
-Version : **0.19.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+![Carte du tableau de bord](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/carte-sections.png)
+
+## Ce qu'elle fait
+
+- Plannings par pièce, saisons et modèles ; modes Automatique, Présent forcé, Invité, Arrêt
+- Tempo : pour chaque chauffage, choix des couleurs et des heures (creuses ou pleines)
+  où il peut chauffer ; prise en compte de la température extérieure
+- Présence par distance, avec anticipation du retour ; coupure fenêtre ou porte ouverte
+- Surplus solaire envoyé en cascade vers le chauffage, puis le chauffe-eau (cumulus,
+  thermodynamique), avec un rattrapage en heures creuses
+- Coût réel de chaque kWh (part solaire, batterie, réseau), stocks de pellets ou de fuel,
+  analyse des écarts de consommation
+- Carte de tableau de bord, panneau de réglage complet sans YAML, droits par utilisateur
+
+## Matériel compatible
+
+Tout chauffage que Home Assistant sait piloter : par son intégration (poêle, pompe à
+chaleur, thermostat connecté), ou par un relais (Shelly, Sonoff, NodOn…) ou un module
+fil pilote, associé à une sonde de température grâce au thermostat générique de
+Home Assistant.
+
+Fonctionne 100 % en local, sans abonnement ni service en ligne. Interface en français.
+
+## Captures
+
+La journée en un coup d'œil : chauffe réelle (rouge) sur la consigne prévue.
+
+![Frise de la journée](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/carte-frise.png)
+
+Le coût réel par jour, avec l'économie due au solaire et à la batterie sous l'axe.
+
+![Coûts sur 7 jours](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/carte-couts.png)
+
+La vue « automate » : chaque condition est un contact ; le premier contact ouvert
+explique pourquoi un chauffage ne chauffe pas.
+
+![Vue automate](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/carte-automate.png)
+
+Le panneau de réglage, ici l'onglet Plannings.
+
+![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
+
+Version : **0.19.2** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Contenu du lot 1
 
@@ -342,6 +385,12 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_intelligent/exporter` (administrateur).
+
+## Présentation et captures (version 0.19.2)
+
+* README : présentation de l'intégration (but, fonctions, matériel compatible) et
+  captures de la carte et du panneau (`docs/images`, données d'exemple).
+* Vue automate : le bac final de la machine à billes ne chevauche plus le bac « Plage ».
 
 ## Liste des entités dans « À propos » (version 0.19.1)
 
