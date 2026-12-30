@@ -26,8 +26,11 @@ produisent leur électricité (solaire, hydroélectricité…).
 > - surveillez le comportement de vos chauffages les premiers jours ;
 > - en cas de doute, coupez l'intégration (mode Arrêt) et reprenez la main.
 >
-> Les traductions (anglais, allemand, néerlandais, espagnol, italien) peuvent contenir des
-> maladresses : signalez-les dans une *issue* GitHub.
+> **Vos retours sont précieux.** Un dysfonctionnement, un comportement inattendu, un
+> appareil mal pris en charge ou une traduction maladroite (anglais, allemand, néerlandais,
+> espagnol, italien) ? Signalez-le dans une *issue* GitHub, en décrivant votre matériel et
+> ce que vous avez constaté. Je suis friand de ces informations : elles servent à fiabiliser
+> l'outil et à l'ouvrir au plus grand nombre d'installations.
 
 > [!WARNING]
 > **Disclaimer — please read before installing**
@@ -40,7 +43,11 @@ produisent leur électricité (solaire, hydroélectricité…).
 > liable for any malfunction or its consequences (discomfort, energy overuse, bills,
 > damaged equipment, freezing…). Install and use it at your own risk. Always make a backup
 > first, keep your devices' own safety features, and watch your heaters during the first
-> days. Translations may be imperfect: please report issues on GitHub.
+> days.
+>
+> **Feedback is very welcome.** Any malfunction, unexpected behaviour, unsupported device or
+> clumsy translation: please open a GitHub issue describing your hardware and what you
+> observed. It helps make the tool more reliable and suitable for as many setups as possible.
 
 ![Carte du tableau de bord](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/carte-sections.png)
 
@@ -58,10 +65,33 @@ produisent leur électricité (solaire, hydroélectricité…).
 
 ## Matériel compatible
 
-Tout chauffage que Home Assistant sait piloter : par son intégration (poêle, pompe à
-chaleur, thermostat connecté), ou par un relais (Shelly, Sonoff, NodOn…) ou un module
-fil pilote, associé à une sonde de température grâce au thermostat générique de
-Home Assistant.
+L'intégration n'est liée à **aucune marque ni à aucun matériel précis**. Elle ne dialogue
+qu'avec des entités standard de Home Assistant :
+
+- **thermostats** (`climate`) : poêle, chaudière, pompe à chaleur, climatisation,
+  radiateur connecté, ou thermostat générique de Home Assistant ;
+- **interrupteurs et relais** (`switch`, `input_boolean`…) : relais Shelly, Sonoff, NodOn…,
+  modules fil pilote, contacteur du chauffe-eau ;
+- **capteurs** (`sensor`, `binary_sensor`) : températures, puissances et énergies,
+  ouvertures de portes et fenêtres, couleur Tempo ;
+- **personnes** (`person`, `device_tracker`) pour la présence.
+
+Tout appareil que Home Assistant sait piloter, quelle que soit son intégration, peut donc
+être utilisé.
+
+### Installations sur lesquelles elle tourne
+
+Elle a été développée et testée sur deux installations bien différentes :
+
+- **chez l'auteur** (en service depuis décembre 2026) : poêle à pellets, radiateurs
+  électriques pilotés par l'intégration **Overkiz**, radiateurs commandés par **relais fil
+  pilote**, **relais pour le cumulus**, production solaire et batterie suivies par
+  l'intégration **Victron** ;
+- **sur une seconde installation de test** : poêle à pellets piloté par **ESPHome**
+  (module Micronova) et équipements **Panasonic** par leur intégration.
+
+D'autres combinaisons devraient fonctionner de la même façon. Si votre matériel pose un
+problème, ouvrez une *issue* : c'est ainsi que la liste s'allongera.
 
 Fonctionne en local, sans abonnement. Seule exception, au choix : la couleur Tempo peut être lue
 sur un service en ligne gratuit (api-couleur-tempo.fr), avec une mémoire qui couvre les coupures d'Internet.
