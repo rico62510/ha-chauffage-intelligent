@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.22.0";
+const VERSION_PANNEAU = "0.22.1";
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
