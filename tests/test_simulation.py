@@ -101,3 +101,14 @@ def test_plafond_des_economies_par_jour():
             v[10] = v[5] * PRIX
     r = simuler(heures, reglages(), -1.0, h_appris=H)
     assert r["simule"]["chaleur_kwh"] == pytest.approx(-0.1 * 2 * 7)
+
+
+def test_pieces_jamais_chauffees_ne_portent_pas_de_deperditions():
+    # Le bureau n'a jamais chauffé : toute la baisse porte sur le salon, seul à compenser les pertes
+    heures = semaine()
+    for h in heures:
+        v = h["pieces"]["climate.bureau"]
+        v[3] = v[5] = v[6] = v[10] = 0.0
+    r = simuler(heures, reglages(), -1.0, h_appris=H)
+    assert r["simule"]["chaleur_kwh"] == pytest.approx(-H * 168)
+    assert [p["id"] for p in r["pieces"]] == ["salon"]

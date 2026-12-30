@@ -11,7 +11,7 @@ Modèle (volontairement simple, le même que l'onglet Analyse) :
   de la période elle-même (chaleur + apports gratuits) / degrés-heures — sur plusieurs
   jours, la chaleur stockée le soir et rendue la nuit s'équilibre ;
 * chaque chauffage représente la part de surface de sa pièce (partagée entre les
-  chauffages de la pièce) ;
+  chauffages de la pièce), parmi les chauffages qui ont réellement chauffé sur la période ;
 * chaque heure où le chauffage avait une consigne, l'intérieur simulé suit la nouvelle
   consigne dans la limite de l'écart demandé : baisser la consigne ne change rien si la
   pièce était déjà plus fraîche que la nouvelle consigne ; la monter ne change rien si
@@ -166,6 +166,13 @@ def simuler(
     maison = _Melange()
     for m in melanges.values():
         maison.ajouter(m)
+    # Les déperditions de la maison sont compensées par les chauffages qui ont réellement
+    # chauffé : les parts de surface sont réparties entre eux seuls (une chambre jamais
+    # chauffée ne « porte » pas de déperditions que sa consigne pourrait changer).
+    actifs = {e: p for e, p in poids.items() if melanges.get(e) and melanges[e].chaleur > 0}
+    somme = sum(actifs.values())
+    if somme > 0:
+        poids = {e: p / somme for e, p in actifs.items()}
     # 2. Chaleur en plus ou en moins, heure par heure, plafonnée par jour pour une baisse
     delta_jour: dict[tuple[str, str], float] = {}
     heures_touchees = 0
