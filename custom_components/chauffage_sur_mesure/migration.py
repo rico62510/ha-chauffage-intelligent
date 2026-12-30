@@ -60,6 +60,15 @@ async def _copier_stockage(hass: HomeAssistant) -> list[str]:
     return copies
 
 
+def _ancien_appareil(registre: dr.DeviceRegistry) -> dr.DeviceEntry | None:
+    """Appareil de l'ancienne intégration, cherché dans le registre (sans fonction dépréciée)."""
+    identifiant = (ANCIEN_DOMAINE, ANCIEN_DOMAINE)
+    for appareil in registre.devices.values():
+        if identifiant in appareil.identifiers:
+            return appareil
+    return None
+
+
 def nouvel_identifiant(ancien: str) -> str:
     """``chauffage_intelligent_mode`` → ``chauffage_sur_mesure_mode`` (identifiant unique)."""
     if ancien.startswith(ANCIEN_DOMAINE):
@@ -86,7 +95,7 @@ async def async_migrer(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # 3. Appareil : nouveau, avec la pièce, les étiquettes et le nom choisi par l'utilisateur
     registre_appareils = dr.async_get(hass)
-    ancien_appareil = registre_appareils.async_get_device(identifiers={(ANCIEN_DOMAINE, ANCIEN_DOMAINE)})
+    ancien_appareil = _ancien_appareil(registre_appareils)
     appareil = registre_appareils.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, DOMAIN)},
