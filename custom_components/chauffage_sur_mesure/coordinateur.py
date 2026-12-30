@@ -103,6 +103,7 @@ from .logique.enregistreur import Enregistreur
 from .logique.bilan import Bilan, ReleveeMaison, ReleveePiece
 from .logique.forcage import Forcage
 from .logique import analyse as module_analyse
+from .logique import simulation as module_simulation
 from .logique.vacances import Vacances, vacances_en_cours
 from .logique.quota import (
     CompteurQuotidien,
@@ -2280,6 +2281,33 @@ class Coordinateur:
         if len(self._analyses) >= 20:
             self._analyses.pop(next(iter(self._analyses)))
         self._analyses[cle] = resultat
+        return resultat
+
+    async def async_simuler(self, debut: datetime, fin: datetime, ecart: float, piece: str = "") -> dict[str, Any]:
+        """Simulateur de coût (0.23.0) : la période avec une consigne décalée de ``ecart`` °C.
+
+        Coefficient de déperdition : celui de l'apprentissage s'il est fiable (30 jours qui
+        finissent avec la période), sinon mesuré sur la période elle-même.
+        """
+        heures = self.bilan.heures
+        heures_p = module_analyse.heures_entre(heures, debut, fin)
+        nuits = module_analyse.heures_entre(heures, min(debut, fin - timedelta(days=30)), fin)
+        reglages = self.config.bilan
+        prix_stocks = {s.id: s.prix_unitaire for s in self.config.stocks.values()}
+        corrections = {
+            s.id: corrections_stock(s, self.suivis_stocks.get(s.id, SuiviStock()))
+            for s in self.config.stocks.values()
+        }
+
+        def calculer() -> dict[str, Any]:
+            surface = reglages.surface_m2 or sum(p.surface_m2 for p in reglages.pieces)
+            dep = module_analyse.deperditions(
+                module_analyse.corriger_combustibles(nuits, corrections), reglages, surface)
+            h_appris = dep["w_par_c"] / 1000 if dep.get("statut") == "fiable" and dep.get("w_par_c") else None
+            return module_simulation.simuler(heures_p, reglages, ecart, piece, prix_stocks, h_appris, corrections)
+
+        resultat = await self.hass.async_add_executor_job(calculer)
+        resultat.update({"debut": debut.isoformat(), "fin": fin.isoformat()})
         return resultat
 
     async def async_serie_evenement(self, evenement: dict[str, Any]) -> dict[str, Any]:

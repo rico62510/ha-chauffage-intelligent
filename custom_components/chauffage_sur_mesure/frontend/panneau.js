@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.22.2";
+const VERSION_PANNEAU = "0.23.0";
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
@@ -159,7 +159,7 @@ const ONGLETS = traduitPaires([
  */
 const ONGLETS_PLANNINGS = ["plannings", "saisons", "modeles"]; // modifiables par un gestionnaire
 /** Actions qui ne modifient pas la configuration : toujours permises. */
-const ACTIONS_LIBRES = new Set(["onglet", "energie-vue", "solaire-vue", "recharger", "analyse-periode", "analyser",
+const ACTIONS_LIBRES = new Set(["onglet", "energie-vue", "solaire-vue", "recharger", "analyse-periode", "analyser", "simuler",
   "analyse-evenement", "exporter-enregistreur", "choisir-chauffage", "choisir-jour", "choisir-modele",
   "choisir-planning", "choisir-programme", "enregistrer", "annuler", "ouvrir-entite"]);
 /** Actions immédiates sur un équipement : droit « modes ». */
@@ -510,6 +510,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
     this._enCours = false;
     this._occupe = new Set(); // actions longues en cours (bouton animé, second clic ignoré)
     this._analyse = { periode: "7j", reference: "precedente", debut: "", fin: "", resultat: null, evenement: null }; // 0.16.0
+    this._simulation = { ecart: -1, piece: "", resultat: null }; // 0.23.0 : simulateur de coût
     this.shadowRoot.addEventListener("click", (e) => this._surClic(e));
     // Lignes cliquables (événements de l'analyse) : Entrée ou Espace au clavier
     this.shadowRoot.addEventListener("keydown", (e) => {
@@ -727,7 +728,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
     const page = this.shadowRoot.querySelector(".page");
     if (!page) return;
     page.querySelectorAll("[data-champ]").forEach((el) => {
-      if (el.dataset.champ !== "analyse") { el.disabled = true; el.setAttribute("aria-disabled", "true"); }
+      if (el.dataset.champ !== "analyse" && el.dataset.champ !== "simulation") { el.disabled = true; el.setAttribute("aria-disabled", "true"); }
     });
     page.querySelectorAll("[data-action]").forEach((el) => {
       if (this._actionPermise(el.dataset.action)) return;
@@ -909,10 +910,12 @@ class ChauffageSurMesurePanneau extends HTMLElement {
       }
       case "analyse-periode": {
         this._analyse.periode = valeur;
+        this._simulation.resultat = null;
         if (valeur !== "perso") this._lancerAnalyse();
         break;
       }
       case "analyser": this._lancerAnalyse(); return;
+      case "simuler": this._lancerSimulation(); return;
       case "analyse-evenement": {
         const ev = this._analyse.resultat?.evenements?.[index];
         if (!ev) return;
@@ -1328,8 +1331,15 @@ class ChauffageSurMesurePanneau extends HTMLElement {
         if (cle === "type_chauffe_eau") [q.marche_min_min, q.arret_min_min] = CYCLES_CHAUFFE_EAU[valeur] || [0, 0];
         break;
       }
+      case "simulation": {
+        this._simulation[champ.dataset.cle] = champ.dataset.cle === "ecart" ? Number(valeur) : valeur;
+        this._simulation.resultat = null;
+        this._rendre();
+        return;
+      }
       case "analyse": {
         this._analyse[champ.dataset.cle] = valeur;
+        if (["debut", "fin"].includes(champ.dataset.cle)) this._simulation.resultat = null;
         if (champ.dataset.cle === "reference") this._lancerAnalyse();
         this._rendre();
         return;
@@ -2518,7 +2528,66 @@ class ChauffageSurMesurePanneau extends HTMLElement {
       ${r.evenements.length ? `<div class="defilement"><table class="evenements"><thead><tr><th>${tr("Quand")}</th><th>${tr("Événement")}</th><th>${tr("Pièce")}</th><th>${tr("Durée")}</th><th>${tr("Détail")}</th><th>${tr("Surcroît")}</th></tr></thead><tbody>${lignes}</tbody></table></div>`
         : `<p class="aide">${tr("Aucun événement sur la période.")}</p>`}
     </section>`;
-    return `${choix}${resume}${pourquoi}${jours}${repartition}${deperditions}${evenements}`;
+    return `${choix}${resume}${pourquoi}${this._rendreSimulateur()}${jours}${repartition}${deperditions}${evenements}`;
+  }
+
+  // Simulateur de coût (0.23.0) ------------------------------------------------------------
+
+  /** Lance la simulation sur la période de l'analyse (calcul à la demande, en arrière-plan). */
+  _lancerSimulation() {
+    const periode = this._periodeAnalyse();
+    if (!periode) { this._message = { type: "erreur", texte: tr("Choisissez une date de début et une date de fin.") }; this._rendre(); return; }
+    const s = this._simulation;
+    this._enAttente("simuler", async () => {
+      try {
+        s.resultat = await this._hass.callWS({ type: "chauffage_sur_mesure/simuler", debut: periode[0], fin: periode[1], ecart: s.ecart, piece: s.piece || "" });
+      } catch (e) {
+        this._message = { type: "erreur", texte: tr("Simulation impossible : {erreur}", { erreur: e?.message || e }) };
+      }
+    });
+  }
+
+  /** Carte du simulateur : décalage de consigne, pièce, et ce que la période aurait coûté. */
+  _rendreSimulateur() {
+    const s = this._simulation, r = s.resultat;
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
+    const signe = (v, d = 1, unite = "") => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fr(Math.abs(v), d)}${unite ? ` ${unite}` : ""}`;
+    const pieces = this._config?.bilan?.pieces || [];
+    const ecarts = [-3, -2.5, -2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2, 2.5, 3];
+    const stocks = this._config?.stocks || [];
+    const stock = (k) => stocks.find((x) => x.id === k);
+    const nomStock = (k) => stock(k)?.nom || k;
+    const uniteStock = (k) => ((stock(k)?.energie || "pellets") === "fuel" ? "L" : "kg");
+    let resultat = "";
+    if (r && !r.possible) resultat = `<p class="message">${esc(r.raison)}</p>`;
+    else if (r) {
+      const sim = r.simule, reel = r.reel;
+      const lignesStocks = Object.entries(sim.stocks || {}).map(([k, v]) => `<div><strong>${signe(v.quantite, 1, uniteStock(k))}</strong><span>${esc(nomStock(k))} · ${signe(v.eur, 2, "€")}</span><small>${tr("réel")} ${fr(reel.stocks?.[k]?.quantite, 0)} ${uniteStock(k)}</small></div>`).join("");
+      const sens = sim.eur < -0.005 ? "moins" : sim.eur > 0.005 ? "plus" : "";
+      resultat = `<div class="chiffres">
+          <div><strong class="${sens}">${signe(sim.eur, 2, "€")}</strong><span>${tr("sur le coût de la période")}</span><small>${tr("réel")} ${fr(reel.eur, 2)} €${r.pct != null ? ` · ${signe(r.pct, 1, "%")}` : ""}</small></div>
+          <div><strong>${signe(sim.chaleur_kwh, 1, "kWh")}</strong><span>${tr("de chaleur fournie")}</span><small>${tr("réel")} ${fr(reel.chaleur_kwh, 0)} kWh</small></div>
+          <div><strong>${signe(sim.achat_elec_kwh, 1, "kWh")}</strong><span>${tr("d'électricité achetée")} · ${signe(sim.eur_elec, 2, "€")}</span><small>${tr("réel")} ${fr(reel.achat_elec_kwh, 0)} kWh</small></div>
+          ${lignesStocks}
+        </div>
+        ${r.pieces.length > 1 ? `<div class="defilement"><table><thead><tr><th>${tr("Pièce")}</th><th>${tr("Chaleur")}</th><th>${tr("Coût")}</th></tr></thead><tbody>
+          ${r.pieces.map((p) => `<tr><td>${esc(p.nom)}</td><td>${signe(p.chaleur_kwh, 1, "kWh")}</td><td>${signe(p.eur, 2, "€")}</td></tr>`).join("")}</tbody></table></div>` : ""}
+        <p class="aide">${tr("Déperditions retenues : {valeur} W/°C ({source}). {heures} heure(s) de la période concernée(s) par le changement.", { valeur: fr(r.deperdition_w_par_c, 0), source: r.source_deperdition === "apprentissage" ? tr("apprises sur 30 jours") : tr("mesurées sur la période"), heures: r.heures_touchees })}</p>`;
+    }
+    return `<section class="carte">
+      <h2>${tr("Simulateur de coût")}</h2>
+      <p class="aide">${tr("Et si la consigne avait été différente ? Le simulateur reprend la période ci-dessus, heure par heure, avec la consigne décalée, et recalcule la chaleur, l'énergie achetée et le coût, au prix réel de chaque énergie.")}</p>
+      <div class="ligne gauche">
+        <label class="champ col"><span>${tr("Consigne")}</span><select data-champ="simulation" data-cle="ecart">
+          ${ecarts.map((v) => `<option value="${v}" ${v === s.ecart ? "selected" : ""}>${signe(v, 1, "°C")}</option>`).join("")}</select></label>
+        <label class="champ col"><span>${tr("Pièce")}</span><select data-champ="simulation" data-cle="piece">
+          <option value="" ${!s.piece ? "selected" : ""}>${tr("Toute la maison")}</option>
+          ${pieces.filter((p) => (p.chauffages || []).length).map((p) => `<option value="${esc(p.id)}" ${p.id === s.piece ? "selected" : ""}>${esc(p.nom || p.id)}</option>`).join("")}</select></label>
+        ${this._boutonAttente("simuler", tr("Simuler"), tr("Simulation en cours…"), "principal petit")}
+      </div>
+      ${resultat}
+      <p class="aide">${tr("Ordre de grandeur : une pièce déjà plus fraîche que la nouvelle consigne (ou plus chaude, pour une hausse) n'est pas touchée, un chauffage arrêté n'économise rien, et la remise en température (inertie) n'est pas simulée. Plus la période est longue, plus le résultat est juste.")}</p>
+    </section>`;
   }
 
   /** Cascade (waterfall) : référence → causes → période étudiée, en kWh de chaleur. */

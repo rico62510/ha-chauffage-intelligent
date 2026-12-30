@@ -327,6 +327,15 @@ async def test_bilan_energetique_heure_et_evenements(hass: HomeAssistant, hass_s
     assert serie["success"] and serie["result"]["chauffages"][radiateur]
     await client.send_json_auto_id({"type": f"{DOMAIN}/analyse", "debut": "2026-01-02T00:00", "fin": "2026-01-01T00:00"})
     assert (await client.receive_json())["error"]["code"] == "periode"
+    # 0.23.0 : simulateur de coût (réponse complète, même si la période est trop courte)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/simuler", "debut": "2024-01-01T00:00",
+                                    "fin": "2030-01-01T00:00", "ecart": -1})
+    sim = await client.receive_json()
+    assert sim["success"], sim
+    assert "possible" in sim["result"] and sim["result"]["debut"].startswith("2024-01-01")
+    await client.send_json_auto_id({"type": f"{DOMAIN}/simuler", "debut": "2024-01-01T00:00",
+                                    "fin": "2030-01-01T00:00", "ecart": 9})
+    assert not (await client.receive_json())["success"]
     # Entités sobres : consigne prévue en diagnostic
     from homeassistant.helpers import entity_registry as er
     registre = er.async_get(hass)

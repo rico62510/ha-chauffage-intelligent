@@ -38,6 +38,7 @@ def async_enregistrer_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_forcer)
     websocket_api.async_register_command(hass, ws_analyse)
     websocket_api.async_register_command(hass, ws_analyse_evenement)
+    websocket_api.async_register_command(hass, ws_simuler)
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/lire"})
@@ -424,6 +425,32 @@ async def ws_analyse(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     if debut.tzinfo is None:
         debut, fin = debut.replace(tzinfo=dt_util.get_default_time_zone()), fin.replace(tzinfo=dt_util.get_default_time_zone())
     connection.send_result(msg["id"], await coordinateur.async_analyser(debut, fin, msg["reference"]))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/simuler",
+        vol.Required("debut"): str,
+        vol.Required("fin"): str,
+        vol.Required("ecart"): vol.All(vol.Coerce(float), vol.Range(min=-5, max=5)),
+        vol.Optional("piece", default=""): str,
+    }
+)
+@exiger("panneau")
+@websocket_api.async_response
+async def ws_simuler(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Simulateur de coût (0.23.0) : la période avec une consigne décalée (°C)."""
+    coordinateur = hass.data.get(DOMAIN)
+    if coordinateur is None:
+        connection.send_error(msg["id"], "non_charge", tr("Intégration non chargée"))
+        return
+    debut, fin = dt_util.parse_datetime(msg["debut"]), dt_util.parse_datetime(msg["fin"])
+    if debut is None or fin is None or fin <= debut:
+        connection.send_error(msg["id"], "periode", tr("Période invalide"))
+        return
+    if debut.tzinfo is None:
+        debut, fin = debut.replace(tzinfo=dt_util.get_default_time_zone()), fin.replace(tzinfo=dt_util.get_default_time_zone())
+    connection.send_result(msg["id"], await coordinateur.async_simuler(debut, fin, msg["ecart"], msg["piece"]))
 
 
 @websocket_api.websocket_command(

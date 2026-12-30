@@ -135,6 +135,23 @@ ok(root.textContent.includes("2 gérés sur 3") && root.textContent.includes("Fo
   await new Promise((r) => setTimeout(r, 20));
   ok(appels.at(-1).type === "chauffage_sur_mesure/analyse_evenement" && root.querySelectorAll("svg.graphique").length >= 3, "événement : courbes affichées");
   ok(root.textContent.includes("ouverture (fenêtre, porte)"), "événement : légende");
+  // 0.23.0 : simulateur de coût
+  ok(root.textContent.includes("Simulateur de coût") && root.querySelector('[data-champ="simulation"][data-cle="ecart"]'), "simulateur : carte affichée");
+  const appelWS = hass.callWS;
+  let simulation;
+  hass.callWS = async (msg) => {
+    if (msg.type === "chauffage_sur_mesure/simuler") { simulation = msg; return { possible: true, ecart: -1, piece: "", heures: 168, heures_touchees: 160,
+      deperdition_w_par_c: 320, source_deperdition: "periode", pct: -6.2,
+      simule: { chaleur_kwh: -51.2, achat_elec_kwh: -2.1, eur_elec: -0.42, eur: -4.8, stocks: { pellets: { quantite: -11, eur: -4.38 } } },
+      reel: { chaleur_kwh: 410, achat_elec_kwh: 12, eur_elec: 2.4, eur: 77.4, stocks: { pellets: { quantite: 190, eur: 75 } } },
+      pieces: [{ id: "salon", nom: "Salon", chaleur_kwh: -40, eur: -3.9 }, { id: "chambre", nom: "Chambre", chaleur_kwh: -11.2, eur: -0.9 }] }; }
+    return appelWS(msg);
+  };
+  change('[data-champ="simulation"][data-cle="ecart"]', "-1.5");
+  clic('[data-action="simuler"]');
+  await new Promise((r) => setTimeout(r, 20));
+  ok(simulation && simulation.ecart === -1.5 && /T00:00$/.test(simulation.debut) && simulation.piece === "", "simulateur : appel avec l'écart et la période");
+  ok(root.textContent.includes("−4,8 €") && root.textContent.includes("−11 kg") && root.textContent.includes("Chambre"), "simulateur : résultat en euros, en kg et par pièce");
   hass.callWS = ancienWS;
   clic('[data-action="onglet"][data-valeur="a_propos"]');
 }

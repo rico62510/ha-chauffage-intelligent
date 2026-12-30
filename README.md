@@ -116,7 +116,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.22.2** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.23.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -502,6 +502,30 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_sur_mesure/exporter` (administrateur).
+
+## Simulateur de coût (version 0.23.0)
+
+Onglet **Analyse**, carte **Simulateur de coût** : « et si la consigne avait été de 1 °C de
+moins ? ». Choisissez la période (celle de l'analyse : hier, 7 jours, 30 jours, dates…), le
+décalage de consigne (−3 à +3 °C) et la pièce (ou toute la maison), puis **Simuler**.
+
+Le simulateur reprend l'historique réel, heure par heure, et indique ce que la période aurait
+coûté : écart en euros (et en % du coût réel), en kWh de chaleur, en kWh d'électricité achetée
+et en kg de pellets (ou litres de fuel), puis le détail par pièce.
+
+Comment il calcule :
+- la maison perd une quantité de chaleur proportionnelle à l'écart intérieur–extérieur
+  (déperditions, en W/°C) : la valeur apprise sur 30 jours si elle est fiable, sinon celle
+  mesurée sur la période ;
+- chaque chauffage représente la part de surface de sa pièce ;
+- une pièce déjà plus fraîche que la nouvelle consigne (ou plus chaude, pour une hausse)
+  n'est pas touchée ; un chauffage arrêté n'économise rien, et une baisse ne peut pas
+  économiser plus que la chaleur réellement fournie ce jour-là ;
+- la chaleur en plus ou en moins est payée au mélange réel de chaque chauffage
+  (électricité au prix réel, solaire compris ; combustible au prix du stock).
+
+C'est un ordre de grandeur : la remise en température (inertie) n'est pas simulée, et le
+résultat est d'autant plus juste que la période est longue.
 
 ## Catalogue du Marketplace (version 0.22.2)
 
