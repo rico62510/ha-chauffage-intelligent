@@ -19,6 +19,7 @@ from .acces import exiger, profil_connexion
 from .const import DOMAIN
 from .panneau import async_enregistrer_panneau
 from .logique.entites import GROUPES, decrire
+from .logique.textes import tr
 from .logique.droits import NOMS_PROFILS, PROFILS, droits_du_profil, fusionner_plannings
 from .logique.planning import plage_en_cours, planning_du_jour
 
@@ -46,7 +47,7 @@ def ws_lire(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     """Renvoie la configuration, l'état des modes, les décisions et le journal."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_configure", "Intégration non configurée")
+        connection.send_error(msg["id"], "non_configure", tr("Intégration non configurée"))
         return
     etat = coordinateur.modes.etat(dt_util.now())
     connection.send_result(
@@ -165,7 +166,7 @@ def ws_carte(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     droits = droits_du_profil(profil_connexion(hass, connection))  # 0.19.0
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_configure", "Intégration non configurée")
+        connection.send_error(msg["id"], "non_configure", tr("Intégration non configurée"))
         return
     maintenant = dt_util.now()
     horloge = coordinateur.horloge(maintenant)
@@ -211,6 +212,7 @@ def ws_carte(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
                 "modele": modele.nom if modele else None,
                 # 0.17.0 : vue « automate » — étape de la chaîne et liens vers le panneau
                 "etape": decision.etape if decision else "",
+                "cycle": entity_id in coordinateur.en_cycle,  # 0.21.0
                 "arret": decision.arret if decision else False,
                 "leve_par_manuel": decision.leve_par_manuel if decision else False,
                 "modele_id": chauffage.modele_id,
@@ -284,7 +286,7 @@ async def ws_enregistrer(
     """
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_configure", "Intégration non configurée")
+        connection.send_error(msg["id"], "non_configure", tr("Intégration non configurée"))
         return
     configuration = msg["configuration"]
     partiel = not droits_du_profil(profil_connexion(hass, connection))["reglages"]
@@ -389,7 +391,7 @@ def ws_exporter(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
     """Enregistreur d'analyse : export CSV des derniers jours (téléchargé par le panneau)."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_charge", "Intégration non chargée")
+        connection.send_error(msg["id"], "non_charge", tr("Intégration non chargée"))
         return
     depuis = (dt_util.now() - timedelta(days=msg["jours"])).replace(tzinfo=None, second=0, microsecond=0)
     csv = coordinateur.enregistreur.csv(depuis.isoformat())
@@ -413,11 +415,11 @@ async def ws_analyse(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     """
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_charge", "Intégration non chargée")
+        connection.send_error(msg["id"], "non_charge", tr("Intégration non chargée"))
         return
     debut, fin = dt_util.parse_datetime(msg["debut"]), dt_util.parse_datetime(msg["fin"])
     if debut is None or fin is None or fin <= debut:
-        connection.send_error(msg["id"], "periode", "Période invalide")
+        connection.send_error(msg["id"], "periode", tr("Période invalide"))
         return
     if debut.tzinfo is None:
         debut, fin = debut.replace(tzinfo=dt_util.get_default_time_zone()), fin.replace(tzinfo=dt_util.get_default_time_zone())
@@ -433,11 +435,11 @@ async def ws_analyse_evenement(hass: HomeAssistant, connection: websocket_api.Ac
     """Courbes d'un événement de l'analyse (graphique ouvert au clic)."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_charge", "Intégration non chargée")
+        connection.send_error(msg["id"], "non_charge", tr("Intégration non chargée"))
         return
     evenement = msg["evenement"]
     if not isinstance(evenement.get("debut"), str):
-        connection.send_error(msg["id"], "evenement", "Événement invalide")
+        connection.send_error(msg["id"], "evenement", tr("Événement invalide"))
         return
     connection.send_result(msg["id"], await coordinateur.async_serie_evenement(evenement))
 
@@ -456,7 +458,7 @@ async def ws_forcer(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     """Forçage d'un chauffe-eau depuis le panneau (0.14.3) : lancer ou arrêter."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_charge", "Intégration non chargée")
+        connection.send_error(msg["id"], "non_charge", tr("Intégration non chargée"))
         return
     try:
         if msg["arreter"]:
@@ -478,7 +480,7 @@ def ws_bilan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     """Bilan énergétique (0.14.1) : journées et événements des derniers jours (base de l'onglet Analyse)."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_charge", "Intégration non chargée")
+        connection.send_error(msg["id"], "non_charge", tr("Intégration non chargée"))
         return
     bilan = coordinateur.bilan
     depuis = (dt_util.now() - timedelta(days=msg["jours"])).date().isoformat()
@@ -498,7 +500,7 @@ def ws_couts(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     """Vue « Coûts » de la carte : coûts par jour (7 ou 31 jours) ou par mois (12 mois)."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_charge", "Intégration non chargée")
+        connection.send_error(msg["id"], "non_charge", tr("Intégration non chargée"))
         return
     connection.send_result(msg["id"], coordinateur.historique_couts(msg["periode"]))
 
@@ -527,7 +529,7 @@ async def ws_modifier(
     """
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        connection.send_error(msg["id"], "non_configure", "Intégration non configurée")
+        connection.send_error(msg["id"], "non_configure", tr("Intégration non configurée"))
         return
     configuration = coordinateur.config.vers_dict()
     cible = _descendre(configuration, msg["chemin"])
@@ -536,7 +538,7 @@ async def ws_modifier(
         return
     inconnues = sorted(set(msg["valeurs"]) - set(cible))
     if inconnues:
-        connection.send_error(msg["id"], "cle_inconnue", f"Clé(s) inconnue(s) : {', '.join(inconnues)}")
+        connection.send_error(msg["id"], "cle_inconnue", tr("Clé(s) inconnue(s) : {cles}", cles=", ".join(inconnues)))
         return
     cible.update(msg["valeurs"])
     try:

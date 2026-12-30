@@ -1,0 +1,244 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Chauffage intelligent",
+        "description": "Añade la gestión de la calefacción. Los horarios, plantillas y calefacciones se ajustan después en el panel de la integración."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Chauffage intelligent ya está configurado."
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Modo"
+      }
+    },
+    "sensor": {
+      "mode_effectif": {
+        "name": "Modo efectivo"
+      },
+      "personnes_presentes": {
+        "name": "Personas presentes"
+      },
+      "periode_tempo": {
+        "name": "Periodo Tempo"
+      },
+      "surplus_solaire": {
+        "name": "Excedente solar"
+      },
+      "temperature_moyenne": {
+        "name": "Temperatura media"
+      },
+      "fin_invite": {
+        "name": "Fin del modo Invitado"
+      },
+      "solaire_energie_totale": {
+        "name": "Energía solar usada (total)"
+      },
+      "solaire_energie_jour": {
+        "name": "Energía solar usada hoy"
+      },
+      "solaire_gain_jour": {
+        "name": "Ganancia solar hoy"
+      },
+      "solaire_gain_mois": {
+        "name": "Ganancia solar del mes"
+      },
+      "solaire_gain_annee": {
+        "name": "Ganancia solar del año"
+      },
+      "rattrapage_hc_cout_mois": {
+        "name": "Coste de la recuperación en horas valle del mes"
+      },
+      "surplus_prevu": {
+        "name": "Excedente solar previsto"
+      },
+      "prevision_4h": {
+        "name": "Previsión solar 4 h"
+      },
+      "precision_prevision": {
+        "name": "Precisión de la previsión solar"
+      },
+      "tempo_couleur_aujourdhui": {
+        "name": "Color Tempo hoy",
+        "state": {
+          "bleu": "Azul",
+          "blanc": "Blanco",
+          "rouge": "Rojo"
+        }
+      },
+      "tempo_couleur_demain": {
+        "name": "Color Tempo mañana",
+        "state": {
+          "bleu": "Azul",
+          "blanc": "Blanco",
+          "rouge": "Rojo"
+        }
+      },
+      "tempo_prix_kwh": {
+        "name": "Tempo precio del kWh"
+      },
+      "tempo_jours_bleu": {
+        "name": "Tempo días azules restantes"
+      },
+      "tempo_jours_blanc": {
+        "name": "Tempo días blancos restantes"
+      },
+      "tempo_jours_rouge": {
+        "name": "Tempo días rojos restantes"
+      }
+    },
+    "switch": {
+      "ignorer_tempo": {
+        "name": "Ignorar Tempo"
+      },
+      "forcage": {
+        "name": "Forzado {nom}"
+      }
+    },
+    "binary_sensor": {
+      "presence_globale": {
+        "name": "Presencia en casa"
+      },
+      "tempo_heures_creuses": {
+        "name": "Tempo horas valle"
+      },
+      "tempo_probleme": {
+        "name": "Tempo fuente en fallo"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "automatique": "Automático",
+        "present_force": "Presencia forzada",
+        "invite": "Invitado",
+        "arret": "Apagado (mantenimiento)"
+      }
+    }
+  },
+  "services": {
+    "definir_mode": {
+      "name": "Definir el modo",
+      "description": "Cambia el modo de la casa. Para salir del modo Apagado, la llamada debe venir de un usuario identificado (nunca de una automatización).",
+      "fields": {
+        "mode": {
+          "name": "Modo",
+          "description": "Automático, Presencia forzada (hasta medianoche o el regreso de una persona), Invitado o Apagado."
+        },
+        "duree": {
+          "name": "Duración",
+          "description": "Modo Invitado: duración en horas (valor general si está vacío)."
+        },
+        "heure_fin": {
+          "name": "Hora de fin",
+          "description": "Modo Invitado: hora de fin fija, en lugar de una duración."
+        },
+        "chauffages": {
+          "name": "Calefacciones",
+          "description": "Modo Invitado: calefacciones afectadas (las marcadas «invitado» si está vacío)."
+        }
+      }
+    },
+    "arreter_invite": {
+      "name": "Detener el modo Invitado",
+      "description": "Termina el modo Invitado antes de su vencimiento."
+    },
+    "recalculer": {
+      "name": "Recalcular",
+      "description": "Recalcula inmediatamente las consignas de todas las calefacciones."
+    },
+    "annuler_reglage_manuel": {
+      "name": "Anular un ajuste manual",
+      "description": "La calefacción vuelve de inmediato a la consigna de su horario.",
+      "fields": {
+        "entity_id": {
+          "name": "Calefacción",
+          "description": "Termostato afectado."
+        }
+      }
+    },
+    "definir_modele": {
+      "name": "Cambiar de plantilla",
+      "description": "Asigna otra plantilla a una calefacción.",
+      "fields": {
+        "entity_id": {
+          "name": "Calefacción",
+          "description": "Termostato afectado."
+        },
+        "modele_id": {
+          "name": "Identificador de la plantilla",
+          "description": "Vacío para quitar la plantilla."
+        }
+      }
+    },
+    "importer_configuration": {
+      "name": "Importar la configuración",
+      "description": "Sustituye toda la configuración (horarios, programas, plantillas, calefacciones, ajustes) por la proporcionada en JSON.",
+      "fields": {
+        "configuration": {
+          "name": "Configuración",
+          "description": "Configuración completa, en el formato de la exportación."
+        }
+      }
+    },
+    "exporter_configuration": {
+      "name": "Exportar la configuración",
+      "description": "Devuelve la configuración completa en formato JSON."
+    },
+    "activer_invite": {
+      "name": "Activar el modo Invitado",
+      "description": "Modo Invitado en las calefacciones elegidas, con la consigna y la duración deseadas. Las condiciones (ventana, Tempo…) siguen aplicándose.",
+      "fields": {
+        "chauffages": {
+          "name": "Calefacciones",
+          "description": "Calefacciones afectadas (las marcadas «invitado» si está vacío)."
+        },
+        "consigne": {
+          "name": "Consigna",
+          "description": "Consigna durante este modo Invitado (ajuste habitual si está vacío)."
+        },
+        "duree": {
+          "name": "Duración",
+          "description": "Duración en horas (valor general si está vacío)."
+        },
+        "heure_fin": {
+          "name": "Hora de fin",
+          "description": "Hora de fin fija, en lugar de una duración."
+        }
+      }
+    },
+    "quitter_arret": {
+      "name": "Salir del modo Apagado",
+      "description": "Vuelta a Automático. Rechazado si no lo lanza un usuario identificado (nunca una automatización)."
+    },
+    "forcer_chauffe": {
+      "name": "Forzar el calentamiento",
+      "description": "Enciende el termo de inmediato durante un tiempo, sin esperar el excedente solar.",
+      "fields": {
+        "entity_id": {
+          "name": "Termo",
+          "description": "Interruptor del termo (relé de la cascada)."
+        },
+        "duree": {
+          "name": "Duración",
+          "description": "En minutos; vacío = duración propuesta en los ajustes."
+        }
+      }
+    },
+    "annuler_forcage": {
+      "name": "Detener el forzado",
+      "description": "El termo vuelve a la cascada solar y a las horas valle.",
+      "fields": {
+        "entity_id": {
+          "name": "Termo",
+          "description": "Interruptor del termo."
+        }
+      }
+    }
+  }
+}

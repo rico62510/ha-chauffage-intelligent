@@ -95,7 +95,7 @@ async def test_absence_apres_delai_puis_retour(hass: HomeAssistant, hass_storage
     async_mock_service(hass, "climate", "set_hvac_mode")
     appels = async_mock_service(hass, "climate", "set_temperature")
     entree = await demarrer(hass, hass_storage, configuration_lot2())
-    mode = "sensor.chauffage_intelligent_mode_effectif"
+    mode = "sensor.chauffage_intelligent_effective_mode"
     assert hass.states.get(mode).state == "Présent"
     assert hass.states.get("sensor.chauffage_intelligent_people_at_home").state == "1"
 

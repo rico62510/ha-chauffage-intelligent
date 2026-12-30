@@ -24,6 +24,7 @@ from typing import Any
 
 from .modeles import Personne, ReglagesAnticipation
 from .planning import texte_heure
+from .textes import tr
 
 ABSENCE_MIN_POUR_RETOUR = timedelta(minutes=15)  # une absence plus courte n'est pas un « retour »
 RECUL_RAPPROCHEMENT_KM = 0.5  # la distance doit remonter de plus que ça pour annuler le rapprochement
@@ -79,9 +80,9 @@ class HistoriqueRetours:
         ]
         manuelle = personne.heures_retour.get(str(jour))
         if len(minutes) >= reglages.retours_min and not (personne.preferer_manuel and manuelle is not None):
-            return HeurePrevue(int(median(minutes)), f"habituelle ({len(minutes)} retours)")
+            return HeurePrevue(int(median(minutes)), tr("habituelle ({n} retours)", n=len(minutes)))
         if manuelle is not None:
-            return HeurePrevue(int(manuelle), "manuelle")
+            return HeurePrevue(int(manuelle), tr("manuelle"))
         return None
 
     def vers_dict(self) -> dict[str, Any]:
@@ -152,8 +153,9 @@ def raison_prechauffage(
         nom = personne.nom or personne.entity_id
         if rapprochements.get(personne.entity_id):
             distance = distances.get(personne.entity_id)
-            texte = f" ({distance:.0f} km)".replace(".", ",") if distance is not None else ""
-            return f"Préchauffage : {nom} se rapproche{texte}"
+            if distance is not None:
+                return tr("Préchauffage : {nom} se rapproche ({distance} km)", nom=nom, distance=f"{distance:.0f}")
+            return tr("Préchauffage : {nom} se rapproche", nom=nom)
         prevue = historique.heure_prevue(personne, maintenant.weekday(), maintenant, reglages)
         if prevue is None:
             continue
@@ -163,5 +165,5 @@ def raison_prechauffage(
         debut = instant - timedelta(minutes=preavance_min)
         fin = instant + timedelta(minutes=reglages.retard_max_min)
         if debut <= maintenant < fin:
-            return f"Préchauffage : retour de {nom} prévu à {texte_heure(prevue.minutes)} ({prevue.source})"
+            return tr("Préchauffage : retour de {nom} prévu à {heure} ({source})", nom=nom, heure=texte_heure(prevue.minutes), source=prevue.source)
     return None

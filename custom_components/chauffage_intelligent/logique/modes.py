@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
+from .textes import tr
 
 MODE_AUTOMATIQUE = "automatique"
 MODE_PRESENT_FORCE = "present_force"
@@ -97,10 +98,10 @@ class GestionnaireModes:
         appel sans utilisateur (automatisation, interrupteur) est refusé.
         """
         if mode not in MODES_DEMANDABLES:
-            raise ValueError(f"Mode inconnu : {mode}")
+            raise ValueError(tr("Mode inconnu : {mode}", mode=mode))
         if self.arret and mode != MODE_ARRET and not utilisateur_identifie:
             raise ArretVerrouille(
-                "Le mode Arrêt ne peut être quitté que par une action manuelle."
+                tr("Le mode Arrêt ne peut être quitté que par une action manuelle.")
             )
 
         if mode != MODE_PRESENT_FORCE and mode != MODE_INVITE:

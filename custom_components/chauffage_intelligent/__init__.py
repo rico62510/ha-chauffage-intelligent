@@ -5,12 +5,16 @@ Présent, Invité, Présent forcé) et algorithme de décision.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CLE_RECHARGEMENT, DOMAIN, PLATEFORMES
+from .logique.textes import code_langue, definir_langue
 from .coordinateur import Coordinateur
 from .panneau import async_enregistrer_panneau, async_retirer_panneau
 from .services import async_enregistrer_services
@@ -28,8 +32,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def async_choisir_langue(hass: HomeAssistant) -> None:
+    """Langue des messages de l'intégration = langue du système Home Assistant (0.21.0).
+
+    Les raisons, le journal, les avertissements et les noms d'entités sont fabriqués une fois
+    pour tous ; ils suivent Paramètres → Système → Général → Langue. Le catalogue est celui du
+    panneau (frontend/langues/<code>.json). Changer de langue demande un redémarrage.
+    """
+    langue = code_langue(hass.config.language)
+    catalogue: dict[str, str] = {}
+    if langue != "fr":
+        fichier = Path(__file__).parent / "frontend" / "langues" / f"{langue}.json"
+
+        def _lire() -> dict[str, str]:
+            try:
+                return json.loads(fichier.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return {}
+
+        catalogue = await hass.async_add_executor_job(_lire)
+    definir_langue(langue, catalogue)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: EntreeChauffage) -> bool:
     """Démarre l'intégration : chargement, entités, puis premiers calculs."""
+    await async_choisir_langue(hass)  # 0.21.0 : messages dans la langue du système
     coordinateur = Coordinateur(hass, entry)
     await coordinateur.async_charger()
     entry.runtime_data = coordinateur

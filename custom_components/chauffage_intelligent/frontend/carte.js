@@ -33,7 +33,7 @@
  * Configuration visuelle : éditeur « chauffage-intelligent-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.20.3";
+const VERSION_CARTE = "0.21.0";
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
@@ -56,20 +56,74 @@ function rechargerSiPerime(installee, chargee, permis = true) {
   (window.chauffageIntelligentRecharger || (() => window.location.reload()))();
   return true;
 }
+/**
+ * 0.21.0 : multilingue. Le français est la langue source et le texte français sert de clé :
+ * tr("Arrêt") renvoie la traduction lue dans frontend/langues/<langue>.json
+ * ({"texte français": "traduction"}), ou le texte français s'il manque. Les paramètres
+ * s'écrivent {nom} : tr("Invité : encore {duree}", { duree }). n_() marque un texte traduit plus
+ * tard (tables de libellés) ; traduit() et traduitPaires() renvoient une vue traduite d'une table.
+ * La langue est celle de l'utilisateur dans Home Assistant (anglais si elle n'est pas proposée).
+ * Les catalogues sont chargés une fois par page et partagés par la carte et le panneau.
+ */
+const LANGUES = ["fr", "en", "de", "nl", "es", "it"];
+const TEXTES = (window.__chauffageIntelligentTextes ??= { langue: "fr", locale: "fr-FR", catalogues: {} });
+
+function langueDe(hass) {
+  const brute = String(hass?.locale?.language || hass?.language || "fr");
+  const code = brute.toLowerCase().split(/[-_]/)[0];
+  return { langue: LANGUES.includes(code) ? code : "en", locale: brute };
+}
+
+/** Charge le catalogue de la langue de l'utilisateur ; renvoie true si la langue a changé. */
+async function chargerLangue(hass, version) {
+  const { langue, locale } = langueDe(hass);
+  if (langue !== "fr" && !TEXTES.catalogues[langue]) {
+    TEXTES.catalogues[langue] = fetch(`/chauffage_intelligent_static/langues/${langue}.json?v=${version}`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}));
+  }
+  const catalogue = langue === "fr" ? {} : await TEXTES.catalogues[langue];
+  const change = TEXTES.langue !== langue;
+  Object.assign(TEXTES, { langue, locale, catalogue });
+  return change;
+}
+
+function tr(texte, params) {
+  let s = (TEXTES.langue !== "fr" && TEXTES.catalogue?.[texte]) || texte;
+  if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+  return s;
+}
+const n_ = (texte) => texte;
+const LOCALE = () => TEXTES.locale || "fr-FR";
+
+/** Vue traduite d'une table { clé: "libellé" } (lecture seule). */
+function traduit(table) {
+  return new Proxy(table, { get: (cible, cle) => (typeof cible[cle] === "string" ? tr(cible[cle]) : cible[cle]) });
+}
+
+/** Vue traduite d'une liste de paires [clé, "libellé"] : seul le libellé est traduit. */
+function traduitPaires(liste) {
+  return new Proxy(liste, {
+    get: (cible, cle) => {
+      const v = cible[cle];
+      return Array.isArray(v) && typeof v[1] === "string" ? [v[0], tr(v[1]), ...v.slice(2)] : v;
+    },
+  });
+}
 const DOMAINE = "chauffage_intelligent";
 
-const LIBELLES_EFFECTIFS = { arret: "Arrêt", absent: "Absent", present: "Présent" };
-const LIBELLES_MODES = { automatique: "Automatique", present_force: "Présent forcé", invite: "Invité", arret: "Arrêt" };
-const LIBELLES_TEMPO = { bleu: "Bleu", blanc: "Blanc", rouge: "Rouge" };
+const LIBELLES_EFFECTIFS = traduit({ arret: n_("Arrêt"), absent: n_("Absent"), present: n_("Présent") });
+const LIBELLES_MODES = traduit({ automatique: n_("Automatique"), present_force: n_("Présent forcé"), invite: n_("Invité"), arret: n_("Arrêt") });
+const LIBELLES_TEMPO = traduit({ bleu: n_("Bleu"), blanc: n_("Blanc"), rouge: n_("Rouge") });
 const COULEURS_TEMPO = { bleu: "#3E7BFA", blanc: "#E8EAED", rouge: "#E5484D" };
-const LIBELLES_SAISONS = { winter: "Hiver", spring: "Printemps", summer: "Été", autumn: "Automne" };
-const ELEMENTS_ENTETE = [
-  ["mode", "Mode + sélecteur"], ["resume", "Résumé « x sur y chauffent »"], ["moyenne", "Température moyenne"],
-  ["exterieur", "Température extérieure"], ["tempo", "Tempo couleur / HC-HP"], ["saison", "Saison"],
-  ["presence", "Présence"], ["solaire", "Surplus solaire"], ["cumulus", "Cumulus"], ["stock", "Stock (pellets, fuel)"], ["gain", "Gain solaire du jour"], ["arret", "Bouton Arrêt"],
-];
-const OPTIONS_TUILE = [["flamme", "Flamme animée"], ["consigne", "Consigne"], ["prochaine", "Prochaine consigne"], ["raison", "Raison"], ["jauge", "Jauge de température"]];
-const VUES = [["sections", "Sections (tuiles)"], ["frise", "Frise de la journée"], ["liste", "Liste compacte"], ["couts", "Coûts (histogramme)"], ["automate", "Automate (armoire à relais)"]];
+const LIBELLES_SAISONS = traduit({ winter: n_("Hiver"), spring: n_("Printemps"), summer: n_("Été"), autumn: n_("Automne") });
+const ELEMENTS_ENTETE = traduitPaires([
+  ["mode", n_("Mode + sélecteur")], ["resume", n_("Résumé « x sur y chauffent »")], ["moyenne", n_("Température moyenne")],
+  ["exterieur", n_("Température extérieure")], ["tempo", n_("Tempo couleur / HC-HP")], ["saison", n_("Saison")],
+  ["presence", n_("Présence")], ["solaire", n_("Surplus solaire")], ["cumulus", n_("Cumulus")], ["stock", n_("Stock (pellets, fuel)")], ["gain", n_("Gain solaire du jour")], ["arret", n_("Bouton Arrêt")],
+]);
+const OPTIONS_TUILE = traduitPaires([["flamme", n_("Flamme animée")], ["consigne", n_("Consigne")], ["prochaine", n_("Prochaine consigne")], ["raison", n_("Raison")], ["jauge", n_("Jauge de température")]]);
+const VUES = traduitPaires([["sections", n_("Sections (tuiles)")], ["frise", n_("Frise de la journée")], ["liste", n_("Liste compacte")], ["couts", n_("Coûts (histogramme)")], ["automate", n_("Automate (armoire à relais)")]]);
 
 /**
  * Vue « automate » (0.17.0) : une armoire à relais. Chaque chauffage est une ligne de courant
@@ -77,19 +131,19 @@ const VUES = [["sections", "Sections (tuiles)"], ["frise", "Frise de la journée
  * contact ouvert coupe la ligne. Chaque contact est un lien vers le réglage correspondant du
  * panneau. Contacts : [étape de la décision, libellé].
  */
-const CONTACTS = [["mode", "Mode"], ["fenetre", "Fenêtre"], ["service", "Service"], ["planning", "Planning"],
-  ["tempo", "Tempo"], ["exterieur", "Extérieur"], ["saison", "Saison"], ["plage", "Plage"]];
-const AIGUILLAGE = { invite: "Invité", absent: "Absent", manuel: "Manuel", consigne: "Planning" };
+const CONTACTS = traduitPaires([["mode", n_("Mode")], ["fenetre", n_("Fenêtre")], ["service", n_("Service")], ["planning", n_("Planning")],
+  ["tempo", n_("Tempo")], ["exterieur", n_("Extérieur")], ["saison", n_("Saison")], ["plage", n_("Plage")]]);
+const AIGUILLAGE = traduit({ invite: n_("Invité"), absent: n_("Absent"), manuel: n_("Manuel"), consigne: n_("Planning") });
 const VOYANTS = { mode: "#D9483B", fenetre: "#D9483B", service: "#D9483B", planning: "#D9483B",
   tempo: "#E8833A", exterieur: "#E8833A", saison: "#E8833A", plage: "#E8833A",
   manuel: "#F2B33D", invite: "#6FA8DC", absent: "#6FA8DC", consigne: "#6FCF7A" };
 const CHEMIN_PANNEAU = "/chauffage-intelligent";
-const PERIODES_COUTS = [["7j", "7 jours"], ["31j", "31 jours"], ["12m", "12 mois"]];
+const PERIODES_COUTS = traduitPaires([["7j", n_("7 jours")], ["31j", n_("31 jours")], ["12m", n_("12 mois")]]);
 // Couleurs des postes de coût (vue « Coûts ») ; les stocks prennent les teintes suivantes
 // 0.16.11 : électricité du chauffage en framboise (l'orange se confondait avec le brun des pellets)
 const COULEURS_POSTES = { chauffage: "#E5487A", auxiliaire: "#E0B341", hc: "#5B8DEF", force: "#9B6BDF", solaire: "#3DBE7A" };
 const COULEURS_STOCKS = ["#A0673A", "#C9A227", "#8E6BD8"];
-const PERIODES = [["aujourdhui", "Aujourd'hui"], ["24h", "24 h glissantes"], ["demain", "Demain (prévu)"]];
+const PERIODES = traduitPaires([["aujourdhui", n_("Aujourd'hui")], ["24h", n_("24 h glissantes")], ["demain", n_("Demain (prévu)")]]);
 
 /** Configuration complète : valeurs par défaut + configuration de l'utilisateur. */
 function normaliserConfig(config = {}) {
@@ -120,7 +174,7 @@ function echapper(texte) {
 
 /** Nombre au format français (« 19,5 »). */
 function nombre(valeur, decimales = 1) {
-  return Number(valeur).toLocaleString("fr-FR", { maximumFractionDigits: decimales });
+  return Number(valeur).toLocaleString(LOCALE(), { maximumFractionDigits: decimales });
 }
 
 /** Température lisible (« 19,5° ») ou tiret. */
@@ -145,9 +199,9 @@ function degres(valeur) {
 function heure(iso) {
   if (!iso) return "";
   const date = new Date(iso);
-  const texte = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const texte = date.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" });
   if (date.toDateString() === new Date().toDateString()) return texte;
-  return `${date.toLocaleDateString("fr-FR", { weekday: "short" })} ${texte}`;
+  return `${date.toLocaleDateString(LOCALE(), { weekday: "short" })} ${texte}`;
 }
 
 /** Durée restante (« 1 h 25 min ») jusqu'à une date ISO. */
@@ -182,8 +236,8 @@ class ChauffageIntelligentCarte extends HTMLElement {
   }
 
   setConfig(config) {
-    if (config.chauffages && !Array.isArray(config.chauffages)) throw new Error("« chauffages » doit être une liste");
-    if (config.sections && !Array.isArray(config.sections)) throw new Error("« sections » doit être une liste");
+    if (config.chauffages && !Array.isArray(config.chauffages)) throw new Error(tr("« chauffages » doit être une liste"));
+    if (config.sections && !Array.isArray(config.sections)) throw new Error(tr("« sections » doit être une liste"));
     this._config = normaliserConfig(config);
     this._historique = null;
     this._afficher();
@@ -247,12 +301,13 @@ class ChauffageIntelligentCarte extends HTMLElement {
 
   async _lire() {
     if (!this._hass) return;
+    await chargerLangue(this._hass, VERSION_CARTE); // 0.21.0 : langue de l'utilisateur
     try {
       this._donnees = await this._hass.callWS({ type: `${DOMAINE}/carte` });
       this._erreur = null;
       if (rechargerSiPerime(this._donnees.version, VERSION_CARTE)) return;
     } catch (erreur) {
-      this._erreur = erreur?.message || "Intégration Chauffage intelligent indisponible";
+      this._erreur = erreur?.message || tr("Intégration Chauffage intelligent indisponible");
     }
     this._memoriserSuivies();
     if (this._config.vue === "frise") this._lireHistorique();
@@ -276,7 +331,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
       this._couts = await this._hass.callWS({ type: `${DOMAINE}/couts`, periode });
       this._coutsLu = Date.now();
     } catch (erreur) {
-      this._couts = { erreur: erreur?.message || "Coûts indisponibles", periode };
+      this._couts = { erreur: erreur?.message || tr("Coûts indisponibles"), periode };
     } finally {
       this._lectureCouts = false;
     }
@@ -288,9 +343,9 @@ class ChauffageIntelligentCarte extends HTMLElement {
     const periode = this._config.couts.periode;
     const choix = PERIODES_COUTS.map(([k, l]) => `<button type="button" class="mode ${k === periode ? "actif" : ""}" data-periode-couts="${k}" aria-pressed="${k === periode}">${l}</button>`).join("");
     const d = this._couts;
-    const euros = (v) => `${Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    const euros = (v) => `${Number(v).toLocaleString(LOCALE(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
     let contenu;
-    if (!d || d.periode !== periode) contenu = `<div class="info">Chargement…</div>`;
+    if (!d || d.periode !== periode) contenu = `<div class="info">${tr("Chargement…")}</div>`;
     else if (d.erreur) contenu = `<div class="erreur">${echapper(d.erreur)}</div>`;
     else {
       const postes = d.postes.filter(([p]) => p !== "solaire");
@@ -308,11 +363,11 @@ class ChauffageIntelligentCarte extends HTMLElement {
       // barres sont étroites (31 jours), avec le symbole € quand la place le permet.
       const serre = d.barres.length > 14;
       const montant = (v) => (serre
-        ? Number(v).toLocaleString("fr-FR", { maximumFractionDigits: v >= 10 ? 0 : 1 })
+        ? Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: v >= 10 ? 0 : 1 })
         : euros(v));
       const nomCourt = (cle) => (cle.length === 7
-        ? new Date(`${cle}-15T12:00:00`).toLocaleDateString("fr-FR", { month: "short" })
-        : new Date(`${cle}T12:00:00`).toLocaleDateString("fr-FR", d.barres.length > 10 ? { day: "numeric" } : { weekday: "short", day: "numeric" }));
+        ? new Date(`${cle}-15T12:00:00`).toLocaleDateString(LOCALE(), { month: "short" })
+        : new Date(`${cle}T12:00:00`).toLocaleDateString(LOCALE(), d.barres.length > 10 ? { day: "numeric" } : { weekday: "short", day: "numeric" }));
       const barres = d.barres.map((b, i) => {
         const x = 5 + i * pas + (pas - largeur) / 2;
         let y = zero;
@@ -323,7 +378,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
           return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${largeur.toFixed(1)}" height="${h.toFixed(1)}" fill="${couleurs[p]}" rx="2"><title>${echapper(nomCourt(b.cle))} — ${echapper(nom)} : ${euros(b[p])}</title></rect>`;
         }).join("");
         const hs = Math.min(bas, (b.solaire || 0) * echelle);
-        const solaire = hs > 0 ? `<rect x="${x.toFixed(1)}" y="${zero}" width="${largeur.toFixed(1)}" height="${hs.toFixed(1)}" fill="${COULEURS_POSTES.solaire}" rx="2"><title>${echapper(nomCourt(b.cle))} — gain solaire : ${euros(b.solaire)} (${nombre(b.kwh?.solaire || 0)} kWh)</title></rect>` : "";
+        const solaire = hs > 0 ? `<rect x="${x.toFixed(1)}" y="${zero}" width="${largeur.toFixed(1)}" height="${hs.toFixed(1)}" fill="${COULEURS_POSTES.solaire}" rx="2"><title>${echapper(nomCourt(b.cle))} — ${tr("gain solaire")} : ${euros(b.solaire)} (${nombre(b.kwh?.solaire || 0)} kWh)</title></rect>` : "";
         const total = postes.reduce((s, [p]) => s + (b[p] || 0), 0);
         const milieu = (x + largeur / 2).toFixed(1);
         const valeurHaut = total > 0.005
@@ -335,21 +390,21 @@ class ChauffageIntelligentCarte extends HTMLElement {
         return `<g><title>${echapper(nomCourt(b.cle))} : ${euros(total)}</title>${empilées}${solaire}${valeurHaut}${valeurBas}${etiquette}</g>`;
       }).join("");
       const ecart = d.total - d.total_precedent;
-      const legende = [...postes.map(([p, nom]) => [couleurs[p], nom]), [COULEURS_POSTES.solaire, "Économie solaire et batterie (sous l'axe)"]]
+      const legende = [...postes.map(([p, nom]) => [couleurs[p], nom]), [COULEURS_POSTES.solaire, tr("Économie solaire et batterie (sous l'axe)")]]
         .map(([coul, nom]) => `<span><i style="background:${coul}"></i>${echapper(nom)}</span>`).join("");
       contenu = `<div class="couts-totaux">
-          <div><strong>${euros(d.total)}</strong><span>coût réel sur la période</span></div>
+          <div><strong>${euros(d.total)}</strong><span>${tr("coût réel sur la période")}</span></div>
           ${d.total_precedent
-            ? `<div><strong class="${ecart > 0 ? "hausse" : "baisse"}">${ecart > 0 ? "+" : ""}${euros(ecart)}</strong><span>par rapport à la période précédente</span></div>`
-            : `<div><strong>—</strong><span>pas encore d'historique pour la période précédente</span></div>`}
-          <div><strong class="baisse">${euros(d.gain_solaire)}</strong><span>économisé grâce au solaire et à la batterie${d.sans_solaire != null ? ` (sans l'installation : ${euros(d.sans_solaire)})` : ""}</span></div>
+            ? `<div><strong class="${ecart > 0 ? "hausse" : "baisse"}">${ecart > 0 ? "+" : ""}${euros(ecart)}</strong><span>${tr("par rapport à la période précédente")}</span></div>`
+            : `<div><strong>—</strong><span>${tr("pas encore d'historique pour la période précédente")}</span></div>`}
+          <div><strong class="baisse">${euros(d.gain_solaire)}</strong><span>${tr("économisé grâce au solaire et à la batterie")}${d.sans_solaire != null ? ` (${tr("sans l'installation : {montant}", { montant: euros(d.sans_solaire) })})` : ""}</span></div>
         </div>
-        <svg class="histogramme" viewBox="0 0 ${L} ${H}" role="img" aria-label="Coûts par ${periode === "12m" ? "mois" : "jour"}">
+        <svg class="histogramme" viewBox="0 0 ${L} ${H}" role="img" aria-label="${periode === "12m" ? tr("Coûts par mois") : tr("Coûts par jour")}">
           <line x1="0" x2="${L}" y1="${zero}" y2="${zero}" class="axe"></line>${barres}
         </svg>
         <div class="legende">${legende}</div>`;
     }
-    return `<section class="couts"><div class="frise-outils"><div class="modes" role="group" aria-label="Période">${choix}</div></div>${contenu}</section>`;
+    return `<section class="couts"><div class="frise-outils"><div class="modes" role="group" aria-label="${tr("Période")}">${choix}</div></div>${contenu}</section>`;
   }
 
   _memoriserSuivies() {
@@ -369,17 +424,18 @@ class ChauffageIntelligentCarte extends HTMLElement {
     if (!d) return [];
     const liste = (d.chauffages || []).filter((c) => !this._config.exclus.includes(c.entity_id)).map((c) => {
       const raison = c.raison || "";
-      const cycle = /démarrage|cycle|arrêt du poêle|marche minimale|arrêt minimal/i.test(raison);
+      // 0.21.0 : indicateur donné par le serveur (la raison est traduite) ; repli sur le texte français
+      const cycle = c.cycle ?? /démarrage|cycle|arrêt du poêle|marche minimale|arrêt minimal/i.test(raison);
       // 0.18.7 : zone d'un poêle multizone — chauffe seulement pendant sa propre demande
       const chauffe = c.hvac_action === "heating" && c.demande !== false;
-      return { ...c, type: "chauffage", chauffe, cycle, etat: c.hvac_mode === "off" ? "Arrêté" : cycle ? "Cycle du poêle" : chauffe ? "Chauffe" : "Pause" };
+      return { ...c, type: "chauffage", chauffe, cycle, etat: c.hvac_mode === "off" ? tr("Arrêté") : cycle ? tr("Cycle du poêle") : chauffe ? tr("Chauffe") : tr("Pause") };
     });
     for (const q of d.quotidien || []) {
       if (this._config.exclus.includes(q.entity_id)) continue;
       const etatRelais = this._hass?.states[q.entity_id]?.state;
       liste.push({
         entity_id: q.entity_id, nom: q.nom, type: "relais", quotidien: q, chauffe: etatRelais === "on", cycle: false,
-        etat: q.eau_chaude ? "Eau chaude" : q.atteint ? "Durée du jour atteinte" : q.rattrapage ? "Rattrapage en heures creuses" : etatRelais === "on" ? "En marche" : "Arrêté",
+        etat: q.eau_chaude ? tr("Eau chaude") : q.atteint ? tr("Durée du jour atteinte") : q.rattrapage ? tr("Rattrapage en heures creuses") : etatRelais === "on" ? tr("En marche") : tr("Arrêté"),
       });
     }
     return liste;
@@ -401,7 +457,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
     }));
     const restants = elements.filter((e) => !places.has(e.entity_id));
     if (!sections.length) return [{ titre: "", moyenne: false, replie: false, cle: "tout", elements }];
-    if (this._config.autres && restants.length) sections.push({ titre: "Autres", moyenne: true, replie: false, cle: "autres", elements: restants });
+    if (this._config.autres && restants.length) sections.push({ titre: tr("Autres"), moyenne: true, replie: false, cle: "autres", elements: restants });
     return sections.filter((s) => s.elements.length);
   }
 
@@ -488,15 +544,15 @@ class ChauffageIntelligentCarte extends HTMLElement {
   async _changerMode(mode) {
     const m = this._donnees?.modes || {};
     if (mode === m.demande && mode !== "invite") return;
-    if (mode === "arret" && !confirm("Passer en mode Arrêt ? Tous les chauffages seront arrêtés jusqu'à une sortie manuelle.")) { this._afficher(); return; }
-    if (m.demande === "arret" && mode !== "arret" && !confirm(`Quitter le mode Arrêt et passer en ${LIBELLES_MODES[mode]} ?`)) { this._afficher(); return; }
+    if (mode === "arret" && !confirm(tr("Passer en mode Arrêt ? Tous les chauffages seront arrêtés jusqu'à une sortie manuelle."))) { this._afficher(); return; }
+    if (m.demande === "arret" && mode !== "arret" && !confirm(tr("Quitter le mode Arrêt et passer en {mode} ?", { mode: LIBELLES_MODES[mode] }))) { this._afficher(); return; }
     await this._appeler("definir_mode", { mode });
   }
 
   async _basculerArret() {
     if (this._donnees?.modes?.demande === "arret") {
-      if (confirm("Quitter le mode Arrêt ? Le chauffage reprend en Automatique.")) await this._appeler("quitter_arret");
-    } else if (confirm("Passer en mode Arrêt ? Tous les chauffages seront arrêtés jusqu'à une sortie manuelle.")) {
+      if (confirm(tr("Quitter le mode Arrêt ? Le chauffage reprend en Automatique."))) await this._appeler("quitter_arret");
+    } else if (confirm(tr("Passer en mode Arrêt ? Tous les chauffages seront arrêtés jusqu'à une sortie manuelle."))) {
       await this._appeler("definir_mode", { mode: "arret" });
     }
   }
@@ -519,15 +575,15 @@ class ChauffageIntelligentCarte extends HTMLElement {
     };
     const cleFond = m.invite_fin ? "invite" : m.effectif || "present";
     const degrade = e.style === "degrade";
-    const etatTexte = m.demande === "arret" ? "Arrêt" : d.vacances ? "Vacances" : m.invite_fin ? "Invité" : m.present_force ? "Présent forcé"
-      : chauffent ? "Chauffe" : (LIBELLES_EFFECTIFS[m.effectif] || "—");
+    const etatTexte = m.demande === "arret" ? tr("Arrêt") : d.vacances ? tr("Vacances") : m.invite_fin ? tr("Invité") : m.present_force ? tr("Présent forcé")
+      : chauffent ? tr("Chauffe") : (LIBELLES_EFFECTIFS[m.effectif] || "—");
     const moyenne = d.temperature_moyenne;
     const hauteur = moyenne === null || moyenne === undefined ? 0 : Math.round(Math.max(0, Math.min(1, (moyenne - 10) / 15)) * 44);
     const pastilles = [];
     const tempo = d.tempo || {};
     if (montre("tempo") && tempo.couleur) {
       // 0.20.0 : couleur du lendemain en info-bulle ; pastille orangée si la couleur vient de la mémoire
-      const demain = tempo.couleur_demain ? `Demain : ${LIBELLES_TEMPO[tempo.couleur_demain] || tempo.couleur_demain}` : "";
+      const demain = tempo.couleur_demain ? tr("Demain : {couleur}", { couleur: LIBELLES_TEMPO[tempo.couleur_demain] || tempo.couleur_demain }) : "";
       pastilles.push(`<span class="pastille ${tempo.etat === "degrade" ? "alerte" : ""}" title="${echapper(demain)}"><span class="point" style="background:${COULEURS_TEMPO[tempo.couleur] || "#999"}"></span>Tempo ${echapper(LIBELLES_TEMPO[tempo.couleur] || tempo.couleur)}${
         tempo.heures_creuses === null || tempo.heures_creuses === undefined ? "" : tempo.heures_creuses ? " · HC" : " · HP"}</span>`);
     }
@@ -539,12 +595,12 @@ class ChauffageIntelligentCarte extends HTMLElement {
       // « Présent » = dans le rayon de présence : on précise qui est à la maison et à quelle
       // distance sont les autres (ex. « Eric à la maison · Camille à 28,6 km »).
       const detail = (d.personnes || []).filter((x) => x.present);
-      const texte = (x) => (x.distance_km == null || x.distance_km < 0.5 ? `${x.nom} à la maison` : `${x.nom} à ${nombre(x.distance_km)} km`);
-      const p = detail.length ? detail.map(texte) : (d.personnes_presentes || []).map((n) => `${n} présent`);
-      pastilles.push(`<span class="pastille" title="Présent = dans le rayon de présence réglé pour chaque personne">${p.length ? echapper(p.join(" · ")) : "Personne dans le rayon de présence"}</span>`);
+      const texte = (x) => (x.distance_km == null || x.distance_km < 0.5 ? tr("{nom} à la maison", { nom: x.nom }) : tr("{nom} à {distance} km", { nom: x.nom, distance: nombre(x.distance_km) }));
+      const p = detail.length ? detail.map(texte) : (d.personnes_presentes || []).map((n) => tr("{nom} présent", { nom: n }));
+      pastilles.push(`<span class="pastille" title="${echapper(tr("Présent = dans le rayon de présence réglé pour chaque personne"))}">${p.length ? echapper(p.join(" · ")) : tr("Personne dans le rayon de présence")}</span>`);
     }
     if (montre("solaire") && d.solaire && d.solaire.surplus_w !== null && d.solaire.surplus_w !== undefined) {
-      pastilles.push(`<span class="pastille solaire">Solaire +${nombre(d.solaire.surplus_w, 0)} W</span>`);
+      pastilles.push(`<span class="pastille solaire">${tr("Solaire +{puissance} W", { puissance: nombre(d.solaire.surplus_w, 0) })}</span>`);
     }
     if (montre("cumulus")) {
       for (const q of d.quotidien || []) pastilles.push(`<span class="pastille">${echapper(q.nom)} ${nombre(q.heures)} h / ${nombre(q.duree_h)} h</span>`);
@@ -552,19 +608,19 @@ class ChauffageIntelligentCarte extends HTMLElement {
     if (montre("gain") && d.gains_solaires?.solaire_kwh > 0) {
       // 0.19.0 : le montant n'est donné qu'aux profils qui voient les coûts
       const euros = d.gains_solaires.solaire_eur != null
-        ? ` · ${Number(d.gains_solaires.solaire_eur).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : "";
-      pastilles.push(`<span class="pastille solaire">Solaire aujourd'hui ${nombre(d.gains_solaires.solaire_kwh)} kWh${euros}</span>`);
+        ? ` · ${Number(d.gains_solaires.solaire_eur).toLocaleString(LOCALE(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : "";
+      pastilles.push(`<span class="pastille solaire">${tr("Solaire aujourd'hui {energie} kWh", { energie: nombre(d.gains_solaires.solaire_kwh) })}${euros}</span>`);
     }
     if (montre("stock")) {
       for (const st of d.stocks || []) {
         const qte = st.conditionnement ? `${nombre(st.restant_cond, 0)} ${st.conditionnement}s` : `${nombre(st.restant, 0)} ${st.unite}`;
-        pastilles.push(`<span class="pastille ${st.alerte ? "alerte" : ""}">${echapper(st.nom)} ${echapper(qte)}${st.autonomie_jours != null ? ` · ${st.autonomie_jours} j` : ""}</span>`);
+        pastilles.push(`<span class="pastille ${st.alerte ? "alerte" : ""}">${echapper(st.nom)} ${echapper(qte)}${st.autonomie_jours != null ? ` · ${tr("{jours} j", { jours: st.autonomie_jours })}` : ""}</span>`);
       }
     }
     if (d.vacances) {
-      pastilles.push(`<span class="pastille invite">Vacances « ${echapper(d.vacances.nom)} » · retour le ${new Date(d.vacances.fin).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>`);
+      pastilles.push(`<span class="pastille invite">${echapper(tr("Vacances « {nom} » · retour le {date}", { nom: d.vacances.nom, date: new Date(d.vacances.fin).toLocaleDateString(LOCALE(), { day: "numeric", month: "short" }) }))}</span>`);
     }
-    if (m.invite_fin) pastilles.push(`<span class="pastille invite">Invité : encore ${restant(m.invite_fin)}</span>`);
+    if (m.invite_fin) pastilles.push(`<span class="pastille invite">${tr("Invité : encore {duree}", { duree: restant(m.invite_fin) })}</span>`);
     const options = Object.entries(LIBELLES_MODES)
       .map(([cle, libelle]) => `<button type="button" class="mode ${cle === m.demande ? "actif" : ""}" data-mode="${cle}" aria-pressed="${cle === m.demande}">${libelle}</button>`).join("");
     return `<section class="entete ${degrade ? "degrade" : "sobre"}" style="${degrade ? `background:${fonds[cleFond] || fonds.present}` : ""}">
@@ -574,10 +630,10 @@ class ChauffageIntelligentCarte extends HTMLElement {
         </div>
         <div class="entete-texte">
           <div class="ligne-titre">
-            ${this._config.titre !== "" ? `<h1>${echapper(this._config.titre ?? "Chauffage")}</h1>` : ""}
+            ${this._config.titre !== "" ? `<h1>${echapper(this._config.titre ?? tr("Chauffage"))}</h1>` : ""}
             <span class="pastille etat"><span class="point" style="background:${chauffent ? "#FF8A3D" : "#7D8695"}"></span>${echapper(etatTexte)}</span>
           </div>
-          ${montre("resume") ? `<p class="resume">${chauffent} chauffage${chauffent > 1 ? "s" : ""} sur ${total} chauffe${chauffent > 1 ? "nt" : ""}</p>` : ""}
+          ${montre("resume") ? `<p class="resume">${chauffent > 1 ? tr("{n} chauffages sur {total} chauffent", { n: chauffent, total }) : tr("{n} chauffage sur {total} chauffe", { n: chauffent, total })}</p>` : ""}
           ${alerteTempo}
           ${pastilles.length ? `<div class="pastilles">${pastilles.join("")}</div>` : ""}
         </div>
@@ -588,14 +644,14 @@ class ChauffageIntelligentCarte extends HTMLElement {
             <circle cx="11" cy="54" r="7" fill="#FF8A3D"/></svg>` : ""}
           <div>
             ${montre("moyenne") ? `<div class="grande-temp">${degres(moyenne)}</div>` : ""}
-            <div class="petit">${montre("moyenne") ? "moyenne" : ""}${montre("moyenne") && montre("exterieur") ? " · " : ""}${montre("exterieur") ? `ext. ${degres(d.temperature_exterieure)}` : ""}</div>
+            <div class="petit">${montre("moyenne") ? tr("moyenne") : ""}${montre("moyenne") && montre("exterieur") ? " · " : ""}${montre("exterieur") ? tr("ext. {temperature}", { temperature: degres(d.temperature_exterieure) }) : ""}</div>
           </div>
         </div>` : ""}
       </div>
       ${(montre("mode") || montre("arret")) && this._droits.modes ? `<div class="entete-bas">
-        ${montre("mode") ? `<div class="modes" role="group" aria-label="Mode de la maison">${options}</div>` : ""}
+        ${montre("mode") ? `<div class="modes" role="group" aria-label="${tr("Mode de la maison")}">${options}</div>` : ""}
         <span class="ressort"></span>
-        ${montre("arret") ? `<button type="button" id="arret" class="${m.demande === "arret" ? "sortie" : "arret"}">${m.demande === "arret" ? "Sortir du mode Arrêt" : "Arrêt"}</button>` : ""}
+        ${montre("arret") ? `<button type="button" id="arret" class="${m.demande === "arret" ? "sortie" : "arret"}">${m.demande === "arret" ? tr("Sortir du mode Arrêt") : tr("Arrêt")}</button>` : ""}
       </div>` : ""}
     </section>`;
   }
@@ -612,13 +668,13 @@ class ChauffageIntelligentCarte extends HTMLElement {
     if (e.type === "relais") {
       const q = e.quotidien;
       grand = `${nombre(q.heures)} h`;
-      consigne = `sur ${nombre(q.duree_h)} h`;
+      consigne = tr("sur {duree} h", { duree: nombre(q.duree_h) });
       jauge = Math.min(1, q.duree_h ? q.heures / q.duree_h : 0);
     } else {
       grand = degres(e.temperature);
-      consigne = e.hvac_mode === "off" ? "arrêté" : e.consigne !== null && e.consigne <= 8 ? "hors-gel" : `→ ${degres(e.consigne)}`;
+      consigne = e.hvac_mode === "off" ? tr("arrêté") : e.consigne !== null && e.consigne <= 8 ? tr("hors-gel") : `→ ${degres(e.consigne)}`;
       // Prochaine plage : consigne, ou « arrêt » pour une plage d'arrêt (0.16.7)
-      sous = t.prochaine && e.prochaine ? `${e.prochaine.consigne === null ? "arrêt" : degres(e.prochaine.consigne)} à ${heure(e.prochaine.heure)}` : "";
+      sous = t.prochaine && e.prochaine ? tr("{consigne} à {heure}", { consigne: e.prochaine.consigne === null ? tr("arrêt") : degres(e.prochaine.consigne), heure: heure(e.prochaine.heure) }) : "";
       jauge = typeof e.temperature === "number" ? Math.max(0, Math.min(1, (e.temperature - 15) / 8)) : 0;
     }
     return `<article class="tuile ${flamme ? "chaude" : ""}" data-entite="${echapper(e.entity_id)}" tabindex="0">
@@ -646,9 +702,9 @@ class ChauffageIntelligentCarte extends HTMLElement {
     return `<button type="button" class="section-titre" data-section="${s.cle}" data-replie="${s.replie}" aria-expanded="${ouverte}">
       <span class="chevron" aria-hidden="true">${ouverte ? "▾" : "▸"}</span>
       <h2>${echapper(s.titre)}</h2>
-      <span class="petit">${chauffent ? `${chauffent} chauffe${chauffent > 1 ? "nt" : ""} sur ${s.elements.length}` : "rien ne chauffe"}</span>
+      <span class="petit">${chauffent ? (chauffent > 1 ? tr("{n} chauffent sur {total}", { n: chauffent, total: s.elements.length }) : tr("{n} chauffe sur {total}", { n: chauffent, total: s.elements.length })) : tr("rien ne chauffe")}</span>
       <span class="ressort"></span>
-      ${s.moyenne && moy !== null ? `<span class="moy">${degres(moy)}</span><span class="petit">moyenne</span>` : ""}
+      ${s.moyenne && moy !== null ? `<span class="moy">${degres(moy)}</span><span class="petit">${tr("moyenne")}</span>` : ""}
     </button>`;
   }
 
@@ -661,7 +717,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
     return sections.map((s) => {
       const lignes = s.elements.map((e) => {
         const valeur = e.type === "relais" ? `${nombre(e.quotidien.heures)} h / ${nombre(e.quotidien.duree_h)} h`
-          : `${degres(e.temperature)} <span class="petit">${e.consigne !== null && e.consigne <= 8 ? "hors-gel" : `→ ${degres(e.consigne)}`}</span>`;
+          : `${degres(e.temperature)} <span class="petit">${e.consigne !== null && e.consigne <= 8 ? tr("hors-gel") : `→ ${degres(e.consigne)}`}</span>`;
         return `<div class="ligne-liste" data-entite="${echapper(e.entity_id)}" tabindex="0">
           <span class="point" style="background:${e.cycle ? "#F5C46B" : e.chauffe ? "#FF8A3D" : "#5B6577"}"></span>
           <span class="nom">${echapper(e.nom)}</span><span class="petit etat">${echapper(e.etat)}</span>
@@ -702,14 +758,14 @@ class ChauffageIntelligentCarte extends HTMLElement {
       const fond = e.type === "chauffage" ? plagesAbsolues(e).map(([a, b, t]) => {
         const couleur = teinte(t);
         const texte = (Math.min(b, t1) - Math.max(a, t0)) / largeur > 0.1 && couleur ? degres(t) : "";
-        return `<div class="plage ${couleur ? "" : "horsgel"}" style="left:${pct(a)};width:${pctLargeur(a, b)};${couleur ? `background:${couleur}` : ""}" title="${t === null ? "arrêt" : degres(t)}">${texte}</div>`;
+        return `<div class="plage ${couleur ? "" : "horsgel"}" style="left:${pct(a)};width:${pctLargeur(a, b)};${couleur ? `background:${couleur}` : ""}" title="${t === null ? tr("arrêt") : degres(t)}">${texte}</div>`;
       }).join("") : "";
       const blocs = periode === "demain" ? [] : (historique[e.entity_id] || []);
       const total = blocs.reduce((somme, [a, b]) => somme + Math.max(0, Math.min(b, t1) - Math.max(a, t0)), 0) / 1000;
       const chauffes = blocs.map(([a, b]) => `<div class="chauffe" style="left:${pct(a)};width:${pctLargeur(a, b)}" title="${heure(new Date(a).toISOString())} – ${heure(new Date(b).toISOString())}"></div>`).join("");
       const trait = maintenant > t0 && maintenant < t1 ? `<div class="maintenant" style="left:${pct(maintenant)}"></div>` : "";
       const detail = e.type === "relais" ? `${nombre(e.quotidien.heures)} h / ${nombre(e.quotidien.duree_h)} h`
-        : `${degres(e.temperature)}${e.consigne !== null && e.consigne !== undefined ? ` → ${e.consigne <= 8 ? "hors-gel" : degres(e.consigne)}` : ""}`;
+        : `${degres(e.temperature)}${e.consigne !== null && e.consigne !== undefined ? ` → ${e.consigne <= 8 ? tr("hors-gel") : degres(e.consigne)}` : ""}`;
       return `<div class="frise-ligne" data-entite="${echapper(e.entity_id)}" tabindex="0">
         <div class="frise-nom"><span class="point" style="background:${e.cycle ? "#F5C46B" : e.chauffe ? "#FF8A3D" : "#5B6577"}"></span>
           <div><div class="nom">${echapper(e.nom)}</div><div class="petit">${detail}</div></div></div>
@@ -719,20 +775,20 @@ class ChauffageIntelligentCarte extends HTMLElement {
     }).join("");
     const choix = PERIODES.map(([k, l]) => `<button type="button" class="mode ${k === periode ? "actif" : ""}" data-periode="${k}" aria-pressed="${k === periode}">${l}</button>`).join("");
     return `<section class="frise">
-      <div class="frise-outils"><div class="modes" role="group" aria-label="Période">${choix}</div>
-        ${this._historique?.erreur ? `<span class="petit">Historique indisponible : ${echapper(this._historique.erreur)}</span>` : ""}</div>
+      <div class="frise-outils"><div class="modes" role="group" aria-label="${tr("Période")}">${choix}</div>
+        ${this._historique?.erreur ? `<span class="petit">${tr("Historique indisponible : {erreur}", { erreur: echapper(this._historique.erreur) })}</span>` : ""}</div>
       <div class="defile"><div class="frise-grille">
-        <div class="frise-ligne entete-frise"><span class="petit">Chauffage</span><div class="graduations">${graduations}</div><span class="petit total">Chauffe</span></div>
+        <div class="frise-ligne entete-frise"><span class="petit">${tr("Chauffage")}</span><div class="graduations">${graduations}</div><span class="petit total">${tr("Chauffe")}</span></div>
         ${sections.map((s) => {
           const moy = this._moyenne(s.elements);
-          return `${s.titre ? `<div class="frise-section"><h2>${echapper(s.titre)}</h2>${s.moyenne && moy !== null ? `<span class="petit">moyenne ${degres(moy)}</span>` : ""}</div>` : ""}${lignes(s)}`;
+          return `${s.titre ? `<div class="frise-section"><h2>${echapper(s.titre)}</h2>${s.moyenne && moy !== null ? `<span class="petit">${tr("moyenne {temperature}", { temperature: degres(moy) })}</span>` : ""}</div>` : ""}${lignes(s)}`;
         }).join("")}
       </div></div>
       <div class="legende">
-        <span><i style="background:#E8553A"></i>Chauffe réelle</span>
-        <span><i style="background:#2E3D5E"></i>Consigne prévue (teinte = température)</span>
-        <span><i class="horsgel"></i>Hors-gel / pas de planning</span>
-        <span><i style="width:2px;background:var(--primary-text-color,#fff)"></i>Maintenant</span>
+        <span><i style="background:#E8553A"></i>${tr("Chauffe réelle")}</span>
+        <span><i style="background:#2E3D5E"></i>${tr("Consigne prévue (teinte = température)")}</span>
+        <span><i class="horsgel"></i>${tr("Hors-gel / pas de planning")}</span>
+        <span><i style="width:2px;background:var(--primary-text-color,#fff)"></i>${tr("Maintenant")}</span>
       </div>
     </section>`;
   }
@@ -786,32 +842,32 @@ class ChauffageIntelligentCarte extends HTMLElement {
     const contacts = CONTACTS.map(([k, libelle], i) => {
       const x = AX[i];
       const ouvert = i === stop, evalue = i <= stop;
-      const titre = ouvert ? `${libelle} : ouvert — ${e.raison || ""}` : evalue ? `${libelle} : passant` : `${libelle} : non évalué (la ligne est coupée avant)`;
+      const titre = ouvert ? tr("{contact} : ouvert — {raison}", { contact: libelle, raison: e.raison || "" }) : evalue ? tr("{contact} : passant", { contact: libelle }) : tr("{contact} : non évalué (la ligne est coupée avant)", { contact: libelle });
       const lien = admin ? ` class="contact" data-lien='${echapper(JSON.stringify(this._lienContact(e, k)))}' tabindex="0" role="link"` : "";
-      return `<g${lien} opacity="${evalue ? 1 : 0.45}"><title>${echapper(titre)}${admin ? " — cliquer pour ouvrir le réglage" : ""}</title>
+      return `<g${lien} opacity="${evalue ? 1 : 0.45}"><title>${echapper(titre)}${admin ? ` — ${tr("cliquer pour ouvrir le réglage")}` : ""}</title>
         <rect x="${x - 18}" y="${y - 20}" width="36" height="32" fill="transparent"/>
         <circle cx="${x - 11}" cy="${y}" r="3.5" fill="${evalue ? "#F2B33D" : "#8A8F86"}"/>
         <circle cx="${x + 11}" cy="${y}" r="3.5" fill="${i < stop ? "#F2B33D" : "#8A8F86"}"/>
         <line x1="${x - 11}" y1="${y}" x2="${ouvert ? x + 5 : x + 11}" y2="${ouvert ? y - 15 : y}" stroke="${ouvert ? "#D9483B" : "#D8C08A"}" stroke-width="3" stroke-linecap="round"/></g>`;
     }).join("");
     const alim = stop === CONTACTS.length;
-    const aig = alim ? (AIGUILLAGE[e.etape] || "Planning") : "—";
+    const aig = alim ? (AIGUILLAGE[e.etape] || tr("Planning")) : "—";
     const sortie = alim && e.hvac_mode !== "off";
     const lienAig = admin && alim ? ` class="contact" data-lien='${echapper(JSON.stringify(this._lienContact(e, e.etape || "consigne")))}' tabindex="0" role="link"` : "";
     const angle = typeof e.consigne === "number" && e.hvac_mode !== "off" ? Math.max(-120, Math.min(120, (e.consigne - 17.5) * 9.6)) : -120;
     const a = (angle * Math.PI) / 180;
     return `${traits.join("")}${contacts}
-      <g class="contact-nom" data-selection="${echapper(e.entity_id)}" tabindex="0"><title>${echapper(e.nom)} : machine à billes</title>
+      <g class="contact-nom" data-selection="${echapper(e.entity_id)}" tabindex="0"><title>${echapper(tr("{nom} : machine à billes", { nom: e.nom }))}</title>
         <text x="36" y="${y - 17}" class="auto-nom">${echapper(e.nom)}</text></g>
-      <g${lienAig}><title>${echapper(`Aiguillage : ${aig}`)}</title>
+      <g${lienAig}><title>${echapper(tr("Aiguillage : {etape}", { etape: aig }))}</title>
         <rect x="${g.aigG}" y="${y - 12}" width="64" height="24" rx="5" fill="#3A3328" stroke="${alim ? "#F2B33D" : "#5A5F57"}"/>
         <text x="${g.aig}" y="${y}" class="auto-aig" fill="${alim ? "#F2D58A" : "#8A8F86"}">${aig}</text></g>
       <line x1="${g.aigD}" y1="${y}" x2="${g.cadran - 18}" y2="${y}" stroke="${sortie ? "#F2B33D" : "#5A5F57"}" stroke-width="2.5" ${sortie ? `stroke-dasharray="6 6" class="courant"` : ""}/>
       <circle cx="${g.voyant}" cy="${y - 14}" r="5" fill="${VOYANTS[e.etape] || "#8A8F86"}" stroke="#1A1C19"><title>${echapper(e.raison || "")}</title></circle>
-      <g data-entite="${echapper(e.entity_id)}" tabindex="0" style="cursor:pointer"><title>${echapper(e.nom)} : ${e.hvac_mode === "off" ? "arrêté" : degres(e.consigne)}</title>
+      <g data-entite="${echapper(e.entity_id)}" tabindex="0" style="cursor:pointer"><title>${echapper(e.nom)} : ${e.hvac_mode === "off" ? tr("arrêté") : degres(e.consigne)}</title>
         <circle cx="${g.cadran}" cy="${y}" r="18" fill="#EFE3C4" stroke="#B08D57" stroke-width="2"/>
         <line x1="${g.cadran}" y1="${y}" x2="${(g.cadran + 13 * Math.sin(a)).toFixed(1)}" y2="${(y - 13 * Math.cos(a)).toFixed(1)}" stroke="#7A2A1E" stroke-width="2.5" stroke-linecap="round"/>
-        <text x="${g.cadran}" y="${y + 33}" class="auto-temp">${typeof e.temperature === "number" ? `<tspan>${degres(e.temperature)}</tspan>` : ""}<tspan class="auto-cons">${e.hvac_mode === "off" ? (typeof e.temperature === "number" ? " · arrêt" : "arrêt") : typeof e.consigne === "number" ? `${typeof e.temperature === "number" ? " → " : ""}${e.consigne <= 8 ? "hors-gel" : degres(e.consigne)}` : ""}</tspan></text></g>
+        <text x="${g.cadran}" y="${y + 33}" class="auto-temp">${typeof e.temperature === "number" ? `<tspan>${degres(e.temperature)}</tspan>` : ""}<tspan class="auto-cons">${e.hvac_mode === "off" ? (typeof e.temperature === "number" ? ` · ${tr("arrêt")}` : tr("arrêt")) : typeof e.consigne === "number" ? `${typeof e.temperature === "number" ? " → " : ""}${e.consigne <= 8 ? tr("hors-gel") : degres(e.consigne)}` : ""}</tspan></text></g>
       <text x="${AX[0]}" y="${y + 19}" class="auto-raison">${echapper((e.raison || "").slice(0, Math.round(70 * g.W / 680)))}</text>`;
   }
 
@@ -822,7 +878,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
       .filter((s) => s.elements.length);
     const hs = (this._donnees.chauffages_hors_service || []).filter((c) => !this._config.exclus.includes(c.entity_id))
       .map((c) => ({ ...c, type: "chauffage" }));
-    if (hs.length) groupes.push({ titre: "Hors service", cle: "hs", replie: false, elements: hs });
+    if (hs.length) groupes.push({ titre: tr("Hors service"), cle: "hs", replie: false, elements: hs });
     const tous = groupes.flatMap((g) => g.elements);
     if (!tous.length) return "";
     if (!tous.some((e) => e.entity_id === this._autoSel)) this._autoSel = tous[0].entity_id;
@@ -830,34 +886,34 @@ class ChauffageIntelligentCarte extends HTMLElement {
     this._geo = g;
     const { W, AX } = g;
     const entete = `<svg viewBox="0 0 ${W} 22" width="100%" aria-hidden="true">
-      <text x="24" y="14" class="auto-col">Rail</text>${CONTACTS.map(([, l], i) => `<text x="${AX[i]}" y="14" class="auto-col">${l}</text>`).join("")}
-      <text x="${g.aig}" y="14" class="auto-col">Aiguillage</text><text x="${g.cadran}" y="14" class="auto-col">Cadran</text></svg>`;
+      <text x="24" y="14" class="auto-col">${tr("Rail")}</text>${CONTACTS.map(([, l], i) => `<text x="${AX[i]}" y="14" class="auto-col">${l}</text>`).join("")}
+      <text x="${g.aig}" y="14" class="auto-col">${tr("Aiguillage")}</text><text x="${g.cadran}" y="14" class="auto-col">${tr("Cadran")}</text></svg>`;
     const armoires = groupes.map((gr) => {
       const h = 18 + gr.elements.length * 62;
       const lignes = gr.elements.map((e, k) => this._ligneAutomate(e, 40 + k * 62, admin, g)).join("");
       const titre = gr.titre ? `<div class="auto-titre">${echapper(gr.titre)}</div>` : "";
-      return `${titre}<svg class="armoire" viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="${echapper(`Armoire à relais ${gr.titre || ""}`)}">
+      return `${titre}<svg class="armoire" viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="${echapper(tr("Armoire à relais {titre}", { titre: gr.titre || "" }))}">
         <rect x="2" y="2" width="${W - 4}" height="${h - 4}" rx="10" fill="#262A25" stroke="#B08D57" stroke-width="2"/>
         <rect x="20" y="10" width="8" height="${h - 20}" rx="3" fill="#C27A48"/>${lignes}</svg>`;
     }).join("");
     const choisi = tous.find((e) => e.entity_id === this._autoSel);
     const coupe = CONTACTS.findIndex(([k]) => k === choisi.etape);
-    const machine = `<svg class="armoire" viewBox="0 0 ${W} 130" width="100%" role="img" aria-label="Machine à billes : ${echapper(choisi.nom)}">
+    const machine = `<svg class="armoire" viewBox="0 0 ${W} 130" width="100%" role="img" aria-label="${echapper(tr("Machine à billes : {nom}", { nom: choisi.nom }))}">
       <rect x="2" y="2" width="${W - 4}" height="126" rx="10" fill="#262A25" stroke="#B08D57" stroke-width="2"/>
-      <text x="20" y="20" class="auto-col auto-gauche">Machine à billes</text>
+      <text x="20" y="20" class="auto-col auto-gauche">${tr("Machine à billes")}</text>
       <text x="${W - 20}" y="20" class="auto-nom" text-anchor="end">${echapper(choisi.nom)}</text>
       <line x1="20" y1="48" x2="${g.aigD}" y2="48" stroke="#B08D57" stroke-width="3"/>
       ${AX.map((x, i) => `<line x1="${x + 18}" y1="32" x2="${x + 18}" y2="${i === coupe ? 58 : 46}" stroke="${i === coupe ? "#D9483B" : "#D8C08A"}" stroke-width="3" stroke-linecap="round"/>
         <rect x="${x - 16}" y="70" width="32" height="34" rx="4" fill="#1C1F1B" stroke="#5A5F57"/><text x="${x}" y="116" class="auto-col">${CONTACTS[i][1]}</text>`).join("")}
       ${(() => { // 0.19.2 : bac final calé après le dernier contact (il chevauchait le bac « Plage »)
         const x = AX[AX.length - 1] + 26, l = Math.max(64, g.aigD + 24 - x);
-        return `<rect x="${x}" y="70" width="${l}" height="34" rx="4" fill="#1C1F1B" stroke="#5A5F57"/><text x="${x + l / 2}" y="116" class="auto-col">${echapper(AIGUILLAGE[choisi.etape] || "Consigne")}</text>`;
+        return `<rect x="${x}" y="70" width="${l}" height="34" rx="4" fill="#1C1F1B" stroke="#5A5F57"/><text x="${x + l / 2}" y="116" class="auto-col">${echapper(AIGUILLAGE[choisi.etape] || tr("Consigne"))}</text>`;
       })()}
       <circle id="bille" cx="20" cy="41" r="7" fill="#E0B341" stroke="#7A5A1E" stroke-width="1.5" data-arret="${coupe < 0 ? Math.round(AX[AX.length - 1] + 26 + Math.max(64, g.aigD + 24 - AX[AX.length - 1] - 26) / 2) : AX[coupe]}"/></svg>`;
     return `<div class="automate">${entete}${armoires}${machine}
-      <div class="legende"><span><i style="background:#D9483B"></i>Arrêt imposé</span><span><i style="background:#E8833A"></i>Arrêt levable à la main</span>
-      <span><i style="background:#F2B33D"></i>Manuel</span><span><i style="background:#6FA8DC"></i>Invité / Absent</span><span><i style="background:#6FCF7A"></i>Planning</span></div>
-      ${admin ? `<div class="petit">Cliquez sur un contact pour ouvrir son réglage, sur un nom pour sa machine à billes, sur un cadran pour le thermostat.</div>` : ""}</div>`;
+      <div class="legende"><span><i style="background:#D9483B"></i>${tr("Arrêt imposé")}</span><span><i style="background:#E8833A"></i>${tr("Arrêt levable à la main")}</span>
+      <span><i style="background:#F2B33D"></i>${tr("Manuel")}</span><span><i style="background:#6FA8DC"></i>${tr("Invité / Absent")}</span><span><i style="background:#6FCF7A"></i>${tr("Planning")}</span></div>
+      ${admin ? `<div class="petit">${tr("Cliquez sur un contact pour ouvrir son réglage, sur un nom pour sa machine à billes, sur un cadran pour le thermostat.")}</div>` : ""}</div>`;
   }
 
   /** Fait rouler la bille jusqu'au contact qui coupe la ligne, puis la fait tomber dans son bac. */
@@ -876,15 +932,15 @@ class ChauffageIntelligentCarte extends HTMLElement {
     const d = this._donnees;
     let contenu;
     if (!d) {
-      contenu = `<div class="info">${echapper(this._erreur || "Chargement…")}</div>`;
+      contenu = `<div class="info">${echapper(this._erreur || tr("Chargement…"))}</div>`;
     } else {
       const sections = this._sections();
       const corps = this._config.vue === "automate" ? this._rendreAutomate(sections)
         : this._config.vue === "couts" ? (this._droits.couts ? this._rendreCouts()
-          : `<div class="info">Votre profil ne permet pas de voir les coûts du chauffage.</div>`)
+          : `<div class="info">${tr("Votre profil ne permet pas de voir les coûts du chauffage.")}</div>`)
         : this._config.vue === "frise" ? this._rendreFrise(sections)
         : this._config.vue === "liste" ? this._rendreListe(sections) : this._rendreSections(sections);
-      contenu = `${this._rendreEntete(d)}${corps || `<div class="info">Aucun chauffage à afficher.</div>`}
+      contenu = `${this._rendreEntete(d)}${corps || `<div class="info">${tr("Aucun chauffage à afficher.")}</div>`}
         ${this._erreur ? `<div class="erreur">${echapper(this._erreur)}</div>` : ""}`;
     }
     this.shadowRoot.innerHTML = `<style>${STYLE_CARTE}</style><ha-card><div class="carte">${contenu}</div></ha-card>`;
@@ -1055,11 +1111,12 @@ class ChauffageIntelligentCarteEditeur extends HTMLElement {
     const premier = !this._hass;
     this._hass = hass;
     if (premier) {
+      chargerLangue(hass, VERSION_CARTE).then(() => this._afficher());
       hass.callWS({ type: `${DOMAINE}/carte` }).then((d) => {
         this._disponibles = [
           ...(d.chauffages || []).map((c) => ({ entity: c.entity_id, nom: c.nom })),
           ...(d.quotidien || []).map((q) => ({ entity: q.entity_id, nom: q.nom })),
-          ...(d.chauffages_hors_service || []).map((c) => ({ entity: c.entity_id, nom: `${c.nom} (hors service)` })),
+          ...(d.chauffages_hors_service || []).map((c) => ({ entity: c.entity_id, nom: tr("{nom} (hors service)", { nom: c.nom }) })),
         ];
         this._afficher();
       }).catch(() => {});
@@ -1095,21 +1152,21 @@ class ChauffageIntelligentCarteEditeur extends HTMLElement {
     const sections = c.sections.map((s, i) => `
       <div class="bloc">
         <div class="ligne">
-          <input type="text" value="${echapper(s.titre)}" data-section="${i}" data-cle="titre" aria-label="Titre de la section" class="large">
-          <label><input type="checkbox" ${s.moyenne ? "checked" : ""} data-section="${i}" data-cle="moyenne">Moyenne</label>
-          <label><input type="checkbox" ${s.replie ? "checked" : ""} data-section="${i}" data-cle="replie">Repliée</label>
-          <button type="button" data-action="monter-section" data-i="${i}" aria-label="Monter la section" ${i === 0 ? "disabled" : ""}>▲</button>
-          <button type="button" data-action="descendre-section" data-i="${i}" aria-label="Descendre la section" ${i === c.sections.length - 1 ? "disabled" : ""}>▼</button>
-          <button type="button" data-action="retirer-section" data-i="${i}" aria-label="Supprimer la section">✕</button>
+          <input type="text" value="${echapper(s.titre)}" data-section="${i}" data-cle="titre" aria-label="${tr("Titre de la section")}" class="large">
+          <label><input type="checkbox" ${s.moyenne ? "checked" : ""} data-section="${i}" data-cle="moyenne">${tr("Moyenne")}</label>
+          <label><input type="checkbox" ${s.replie ? "checked" : ""} data-section="${i}" data-cle="replie">${tr("Repliée")}</label>
+          <button type="button" data-action="monter-section" data-i="${i}" aria-label="${tr("Monter la section")}" ${i === 0 ? "disabled" : ""}>▲</button>
+          <button type="button" data-action="descendre-section" data-i="${i}" aria-label="${tr("Descendre la section")}" ${i === c.sections.length - 1 ? "disabled" : ""}>▼</button>
+          <button type="button" data-action="retirer-section" data-i="${i}" aria-label="${tr("Supprimer la section")}">✕</button>
         </div>
         ${s.chauffages.map((x, j) => `<div class="ligne sous">
-          <input type="text" value="${echapper(x.nom || "")}" placeholder="${echapper(nomDe(x.entity))}" data-section="${i}" data-chauffage="${j}" aria-label="Nom affiché pour ${echapper(x.entity)}" class="large">
+          <input type="text" value="${echapper(x.nom || "")}" placeholder="${echapper(nomDe(x.entity))}" data-section="${i}" data-chauffage="${j}" aria-label="${echapper(tr("Nom affiché pour {entite}", { entite: x.entity }))}" class="large">
           <span class="id">${echapper(x.entity)}</span>
-          <button type="button" data-action="monter" data-i="${i}" data-j="${j}" aria-label="Monter" ${j === 0 ? "disabled" : ""}>▲</button>
-          <button type="button" data-action="descendre" data-i="${i}" data-j="${j}" aria-label="Descendre" ${j === s.chauffages.length - 1 ? "disabled" : ""}>▼</button>
-          <button type="button" data-action="retirer" data-i="${i}" data-j="${j}" aria-label="Retirer de la section">✕</button>
+          <button type="button" data-action="monter" data-i="${i}" data-j="${j}" aria-label="${tr("Monter")}" ${j === 0 ? "disabled" : ""}>▲</button>
+          <button type="button" data-action="descendre" data-i="${i}" data-j="${j}" aria-label="${tr("Descendre")}" ${j === s.chauffages.length - 1 ? "disabled" : ""}>▼</button>
+          <button type="button" data-action="retirer" data-i="${i}" data-j="${j}" aria-label="${tr("Retirer de la section")}">✕</button>
         </div>`).join("")}
-        ${libres.length ? `<div class="ligne sous"><select data-ajout="${i}" aria-label="Chauffage à ajouter"><option value="">+ Ajouter un chauffage…</option>
+        ${libres.length ? `<div class="ligne sous"><select data-ajout="${i}" aria-label="${tr("Chauffage à ajouter")}"><option value="">${tr("+ Ajouter un chauffage…")}</option>
           ${libres.map((x) => `<option value="${echapper(x.entity)}">${echapper(x.nom)} (${echapper(x.entity)})</option>`).join("")}</select></div>` : ""}
       </div>`).join("");
     const option = (k, l, actuel) => `<option value="${k}" ${k === actuel ? "selected" : ""}>${l}</option>`;
@@ -1127,21 +1184,21 @@ class ChauffageIntelligentCarteEditeur extends HTMLElement {
       .aide { font-size:12px; color:var(--secondary-text-color); margin:0; }
     </style>
     <div class="ed">
-      <div class="ligne"><label>Titre <input type="text" data-cle-config="titre" value="${echapper(c.titre ?? "Chauffage")}"></label>
-        <label>Vue <select data-cle-config="vue">${VUES.map(([k, l]) => option(k, l, c.vue)).join("")}</select></label>
-        <label>Entête <select data-cle-config="entete.style">${[["degrade", "Dégradé selon le mode"], ["sobre", "Sobre (couleurs du thème)"], ["aucun", "Sans entête"]].map(([k, l]) => option(k, l, c.entete.style)).join("")}</select></label>
-        ${c.vue === "frise" ? `<label>Période <select data-cle-config="frise.periode">${PERIODES.map(([k, l]) => option(k, l, c.frise.periode)).join("")}</select></label>` : ""}
-        ${c.vue === "couts" ? `<label>Période <select data-cle-config="couts.periode">${PERIODES_COUTS.map(([k, l]) => option(k, l, c.couts.periode)).join("")}</select></label>` : ""}</div>
-      <div><span class="cap">Éléments de l'entête</span><div class="coches">
+      <div class="ligne"><label>${tr("Titre")} <input type="text" data-cle-config="titre" value="${echapper(c.titre ?? tr("Chauffage"))}"></label>
+        <label>${tr("Vue")} <select data-cle-config="vue">${VUES.map(([k, l]) => option(k, l, c.vue)).join("")}</select></label>
+        <label>${tr("Entête")} <select data-cle-config="entete.style">${[["degrade", tr("Dégradé selon le mode")], ["sobre", tr("Sobre (couleurs du thème)")], ["aucun", tr("Sans entête")]].map(([k, l]) => option(k, l, c.entete.style)).join("")}</select></label>
+        ${c.vue === "frise" ? `<label>${tr("Période")} <select data-cle-config="frise.periode">${PERIODES.map(([k, l]) => option(k, l, c.frise.periode)).join("")}</select></label>` : ""}
+        ${c.vue === "couts" ? `<label>${tr("Période")} <select data-cle-config="couts.periode">${PERIODES_COUTS.map(([k, l]) => option(k, l, c.couts.periode)).join("")}</select></label>` : ""}</div>
+      <div><span class="cap">${tr("Éléments de l'entête")}</span><div class="coches">
         ${ELEMENTS_ENTETE.map(([k, l]) => `<label><input type="checkbox" data-element="${k}" ${c.entete.elements.includes(k) ? "checked" : ""}>${l}</label>`).join("")}</div></div>
-      <div><span class="cap">Tuiles</span><div class="coches">
+      <div><span class="cap">${tr("Tuiles")}</span><div class="coches">
         ${OPTIONS_TUILE.map(([k, l]) => `<label><input type="checkbox" data-tuile="${k}" ${c.tuile[k] ? "checked" : ""}>${l}</label>`).join("")}</div></div>
-      <div class="ligne"><span class="cap" style="flex:1 1 auto">Sections et chauffages</span><button type="button" data-action="ajouter-section">+ Section</button></div>
-      ${sections || `<p class="aide">Aucune section : tous les chauffages gérés sont affichés ensemble. Ajoutez des sections pour les regrouper, les renommer et les ordonner.</p>`}
-      <label><input type="checkbox" data-cle-config="autres" ${c.autres ? "checked" : ""}>Section « Autres » pour les chauffages non placés</label>
-      <div><span class="cap">Chauffages masqués sur cette carte</span><div class="coches">
-        ${this._disponibles.map((x) => `<label><input type="checkbox" data-exclu="${echapper(x.entity)}" ${c.exclus.includes(x.entity) ? "checked" : ""}>${echapper(x.nom)}</label>`).join("") || `<span class="aide">Chargement de la liste…</span>`}</div>
-        <p class="aide">Coché : le chauffage n'apparaît dans aucune vue de cette carte (tuiles, liste, frise, automate). L'intégration continue de le piloter.</p></div>
+      <div class="ligne"><span class="cap" style="flex:1 1 auto">${tr("Sections et chauffages")}</span><button type="button" data-action="ajouter-section">${tr("+ Section")}</button></div>
+      ${sections || `<p class="aide">${tr("Aucune section : tous les chauffages gérés sont affichés ensemble. Ajoutez des sections pour les regrouper, les renommer et les ordonner.")}</p>`}
+      <label><input type="checkbox" data-cle-config="autres" ${c.autres ? "checked" : ""}>${tr("Section « Autres » pour les chauffages non placés")}</label>
+      <div><span class="cap">${tr("Chauffages masqués sur cette carte")}</span><div class="coches">
+        ${this._disponibles.map((x) => `<label><input type="checkbox" data-exclu="${echapper(x.entity)}" ${c.exclus.includes(x.entity) ? "checked" : ""}>${echapper(x.nom)}</label>`).join("") || `<span class="aide">${tr("Chargement de la liste…")}</span>`}</div>
+        <p class="aide">${tr("Coché : le chauffage n'apparaît dans aucune vue de cette carte (tuiles, liste, frise, automate). L'intégration continue de le piloter.")}</p></div>
     </div>`;
     const racine = this.shadowRoot;
     racine.querySelectorAll("[data-cle-config]").forEach((el) => el.addEventListener("change", () => this._modifier((cfg) => {
@@ -1175,7 +1232,7 @@ class ChauffageIntelligentCarteEditeur extends HTMLElement {
     racine.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", () => this._modifier((cfg) => {
       const i = Number(el.dataset.i); const j = Number(el.dataset.j);
       switch (el.dataset.action) {
-        case "ajouter-section": cfg.sections.push({ titre: "Nouvelle section", moyenne: true, replie: false, chauffages: [] }); break;
+        case "ajouter-section": cfg.sections.push({ titre: tr("Nouvelle section"), moyenne: true, replie: false, chauffages: [] }); break;
         case "retirer-section": cfg.sections.splice(i, 1); break;
         case "monter-section": echanger(cfg.sections, i, i - 1); break;
         case "descendre-section": echanger(cfg.sections, i, i + 1); break;
@@ -1198,7 +1255,7 @@ if (!customElements.get("chauffage-intelligent-carte")) {
   window.customCards.push({
     type: "chauffage-intelligent-carte",
     name: "Chauffage intelligent",
-    description: "Mode, Tempo, présence, sections de chauffages, frise de la journée.",
+    description: "Mode, Tempo, presence, heating sections, daily timeline, costs, relay view.",
     preview: true,
   });
   console.info(`Chauffage intelligent : carte ${VERSION_CARTE} chargée`);

@@ -219,7 +219,7 @@ async def test_les_delais_sont_respectes_a_la_seconde_pres(hass: HomeAssistant, 
     async_mock_service(hass, "climate", "set_temperature")
     entree = await demarrer(hass, hass_storage, config)
     coordinateur = entree.runtime_data
-    mode = "sensor.chauffage_intelligent_mode_effectif"
+    mode = "sensor.chauffage_intelligent_effective_mode"
 
     # Eric part à 10h00m20 (recalcul 3 s plus tard) : Absent attendu vers 10h01m24
     hass.states.async_set("sensor.distance_eric", "25", {"unit_of_measurement": "km"})

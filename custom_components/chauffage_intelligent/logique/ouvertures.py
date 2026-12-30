@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .temps import ecoule
+from .textes import tr
 
 
 @dataclass
@@ -50,16 +51,16 @@ class SuiviOuvertures:
         if chauffage_id in self.coupes:
             # Déjà coupé : on attend que tout soit fermé depuis Y minutes.
             if ouverts:
-                return f"Coupé : {ouverts[0].nom} ouvert"
+                return tr("Coupé : {ouverture} ouvert", ouverture=ouverts[0].nom)
             derniere_fermeture = max((c.depuis for c in connus), default=None)
             if derniere_fermeture is None or ecoule(derniere_fermeture, maintenant, delai_fermeture_min):
                 del self.coupes[chauffage_id]
                 return None
-            return f"Coupé : {self.coupes[chauffage_id]} refermé, reprise imminente"
+            return tr("Coupé : {ouverture} refermé, reprise imminente", ouverture=self.coupes[chauffage_id])
         longs = [
             c for c in ouverts if ecoule(c.depuis, maintenant, delai_ouverture_min)
         ]
         if longs:
             self.coupes[chauffage_id] = longs[0].nom
-            return f"Coupé : {longs[0].nom} ouvert"
+            return tr("Coupé : {ouverture} ouvert", ouverture=longs[0].nom)
         return None

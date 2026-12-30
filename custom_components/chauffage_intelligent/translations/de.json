@@ -1,0 +1,244 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Chauffage intelligent",
+        "description": "Fügt die Heizungsverwaltung hinzu. Zeitpläne, Vorlagen und Heizungen werden danach im Panel der Integration eingestellt."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Chauffage intelligent ist bereits konfiguriert."
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Modus"
+      }
+    },
+    "sensor": {
+      "mode_effectif": {
+        "name": "Wirksamer Modus"
+      },
+      "personnes_presentes": {
+        "name": "Anwesende Personen"
+      },
+      "periode_tempo": {
+        "name": "Tempo-Periode"
+      },
+      "surplus_solaire": {
+        "name": "Solarüberschuss"
+      },
+      "temperature_moyenne": {
+        "name": "Durchschnittstemperatur"
+      },
+      "fin_invite": {
+        "name": "Ende des Gastmodus"
+      },
+      "solaire_energie_totale": {
+        "name": "Genutzte Solarenergie (gesamt)"
+      },
+      "solaire_energie_jour": {
+        "name": "Heute genutzte Solarenergie"
+      },
+      "solaire_gain_jour": {
+        "name": "Solargewinn heute"
+      },
+      "solaire_gain_mois": {
+        "name": "Solargewinn des Monats"
+      },
+      "solaire_gain_annee": {
+        "name": "Solargewinn des Jahres"
+      },
+      "rattrapage_hc_cout_mois": {
+        "name": "Kosten des Nachholens in der Nebenzeit im Monat"
+      },
+      "surplus_prevu": {
+        "name": "Erwarteter Solarüberschuss"
+      },
+      "prevision_4h": {
+        "name": "Solarprognose 4 h"
+      },
+      "precision_prevision": {
+        "name": "Genauigkeit der Solarprognose"
+      },
+      "tempo_couleur_aujourdhui": {
+        "name": "Tempo-Farbe heute",
+        "state": {
+          "bleu": "Blau",
+          "blanc": "Weiß",
+          "rouge": "Rot"
+        }
+      },
+      "tempo_couleur_demain": {
+        "name": "Tempo-Farbe morgen",
+        "state": {
+          "bleu": "Blau",
+          "blanc": "Weiß",
+          "rouge": "Rot"
+        }
+      },
+      "tempo_prix_kwh": {
+        "name": "Tempo kWh-Preis"
+      },
+      "tempo_jours_bleu": {
+        "name": "Tempo verbleibende blaue Tage"
+      },
+      "tempo_jours_blanc": {
+        "name": "Tempo verbleibende weiße Tage"
+      },
+      "tempo_jours_rouge": {
+        "name": "Tempo verbleibende rote Tage"
+      }
+    },
+    "switch": {
+      "ignorer_tempo": {
+        "name": "Tempo ignorieren"
+      },
+      "forcage": {
+        "name": "Erzwungenes Heizen {nom}"
+      }
+    },
+    "binary_sensor": {
+      "presence_globale": {
+        "name": "Anwesenheit im Haus"
+      },
+      "tempo_heures_creuses": {
+        "name": "Tempo Nebenzeit"
+      },
+      "tempo_probleme": {
+        "name": "Tempo-Quelle gestört"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "automatique": "Automatisch",
+        "present_force": "Anwesend erzwungen",
+        "invite": "Gast",
+        "arret": "Aus (Wartung)"
+      }
+    }
+  },
+  "services": {
+    "definir_mode": {
+      "name": "Modus festlegen",
+      "description": "Ändert den Hausmodus. Um den Modus Aus zu verlassen, muss der Aufruf von einem identifizierten Benutzer kommen (nie von einer Automatisierung).",
+      "fields": {
+        "mode": {
+          "name": "Modus",
+          "description": "Automatisch, Anwesend erzwungen (bis Mitternacht oder bis eine Person zurückkommt), Gast oder Aus."
+        },
+        "duree": {
+          "name": "Dauer",
+          "description": "Gastmodus: Dauer in Stunden (allgemeiner Wert, wenn leer)."
+        },
+        "heure_fin": {
+          "name": "Endzeit",
+          "description": "Gastmodus: feste Endzeit statt einer Dauer."
+        },
+        "chauffages": {
+          "name": "Heizungen",
+          "description": "Gastmodus: betroffene Heizungen (die als „Gast“ markierten, wenn leer)."
+        }
+      }
+    },
+    "arreter_invite": {
+      "name": "Gastmodus beenden",
+      "description": "Beendet den Gastmodus vor seinem Ablauf."
+    },
+    "recalculer": {
+      "name": "Neu berechnen",
+      "description": "Berechnet sofort die Sollwerte aller Heizungen neu."
+    },
+    "annuler_reglage_manuel": {
+      "name": "Manuelle Änderung aufheben",
+      "description": "Die Heizung übernimmt sofort wieder den Sollwert ihres Zeitplans.",
+      "fields": {
+        "entity_id": {
+          "name": "Heizung",
+          "description": "Betroffener Thermostat."
+        }
+      }
+    },
+    "definir_modele": {
+      "name": "Vorlage ändern",
+      "description": "Weist einer Heizung eine andere Vorlage zu.",
+      "fields": {
+        "entity_id": {
+          "name": "Heizung",
+          "description": "Betroffener Thermostat."
+        },
+        "modele_id": {
+          "name": "Kennung der Vorlage",
+          "description": "Leer, um die Vorlage zu entfernen."
+        }
+      }
+    },
+    "importer_configuration": {
+      "name": "Konfiguration importieren",
+      "description": "Ersetzt die gesamte Konfiguration (Zeitpläne, Programme, Vorlagen, Heizungen, Einstellungen) durch die als JSON gelieferte.",
+      "fields": {
+        "configuration": {
+          "name": "Konfiguration",
+          "description": "Vollständige Konfiguration im Exportformat."
+        }
+      }
+    },
+    "exporter_configuration": {
+      "name": "Konfiguration exportieren",
+      "description": "Gibt die vollständige Konfiguration als JSON zurück."
+    },
+    "activer_invite": {
+      "name": "Gastmodus aktivieren",
+      "description": "Gastmodus auf den gewählten Heizungen, mit gewünschtem Sollwert und gewünschter Dauer. Die Bedingungen (Fenster, Tempo…) gelten weiter.",
+      "fields": {
+        "chauffages": {
+          "name": "Heizungen",
+          "description": "Betroffene Heizungen (die als „Gast“ markierten, wenn leer)."
+        },
+        "consigne": {
+          "name": "Sollwert",
+          "description": "Sollwert während dieses Gastmodus (übliche Einstellung, wenn leer)."
+        },
+        "duree": {
+          "name": "Dauer",
+          "description": "Dauer in Stunden (allgemeiner Wert, wenn leer)."
+        },
+        "heure_fin": {
+          "name": "Endzeit",
+          "description": "Feste Endzeit statt einer Dauer."
+        }
+      }
+    },
+    "quitter_arret": {
+      "name": "Modus Aus verlassen",
+      "description": "Zurück zu Automatisch. Abgelehnt, wenn nicht von einem identifizierten Benutzer ausgelöst (nie von einer Automatisierung)."
+    },
+    "forcer_chauffe": {
+      "name": "Heizen erzwingen",
+      "description": "Schaltet den Warmwasserspeicher sofort für eine Dauer ein, ohne auf den Solarüberschuss zu warten.",
+      "fields": {
+        "entity_id": {
+          "name": "Warmwasserspeicher",
+          "description": "Schalter des Warmwasserspeichers (Relais der Kaskade)."
+        },
+        "duree": {
+          "name": "Dauer",
+          "description": "In Minuten; leer = in den Einstellungen vorgeschlagene Dauer."
+        }
+      }
+    },
+    "annuler_forcage": {
+      "name": "Erzwingen beenden",
+      "description": "Der Warmwasserspeicher kehrt zur Solarkaskade und zur Nebenzeit zurück.",
+      "fields": {
+        "entity_id": {
+          "name": "Warmwasserspeicher",
+          "description": "Schalter des Warmwasserspeichers."
+        }
+      }
+    }
+  }
+}

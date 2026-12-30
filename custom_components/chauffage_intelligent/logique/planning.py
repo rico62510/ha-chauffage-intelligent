@@ -13,31 +13,32 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from .modeles import MINUTES_PAR_JOUR, Chauffage, Configuration, Plage, Planning
+from .textes import heure, tr
 
 
 def texte_heure(minutes: int) -> str:
-    """Convertit des minutes depuis minuit en texte « 06h30 »."""
-    return f"{minutes // 60:02d}h{minutes % 60:02d}"
+    """Convertit des minutes depuis minuit en texte « 06h30 » (« 06:30 » hors français)."""
+    return heure(minutes)
 
 
 def valider_plages(plages: list[Plage]) -> list[str]:
     """Renvoie la liste des erreurs d'une journée de plages (vide si tout va bien)."""
     erreurs: list[str] = []
     if not plages:
-        return ["La journée doit contenir au moins la plage de 00h00."]
+        return [tr("La journée doit contenir au moins la plage de 00h00.")]
     if plages[0].debut != 0:
-        erreurs.append("La première plage doit commencer à 00h00.")
+        erreurs.append(tr("La première plage doit commencer à 00h00."))
     for precedente, suivante in zip(plages, plages[1:]):
         if suivante.debut == precedente.debut:
-            erreurs.append(f"Deux plages commencent à {texte_heure(suivante.debut)}.")
+            erreurs.append(tr("Deux plages commencent à {heure}.", heure=texte_heure(suivante.debut)))
         elif suivante.debut < precedente.debut:
             erreurs.append(
-                f"La plage de {texte_heure(suivante.debut)} doit être après "
-                f"celle de {texte_heure(precedente.debut)}."
+                tr("La plage de {heure} doit être après celle de {precedente}.",
+                   heure=texte_heure(suivante.debut), precedente=texte_heure(precedente.debut))
             )
     for plage in plages:
         if not 0 <= plage.debut < MINUTES_PAR_JOUR:
-            erreurs.append(f"Heure invalide : {plage.debut} minutes.")
+            erreurs.append(tr("Heure invalide : {minutes} minutes.", minutes=plage.debut))
     return erreurs
 
 

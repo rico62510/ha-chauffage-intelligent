@@ -57,6 +57,7 @@ from datetime import datetime, timedelta
 
 from .modeles import SOURCE_ESTIMATION, ReglagesSolaire
 from .temps import ecoule
+from .textes import n_, tr
 
 SEUIL_JOURNAL_TAMPON_W = 200.0  # déficit pris sur la batterie : journalisé à partir de…
 ECART_SANS_EFFET_MIN = 60  # équipement activé sans effet : écarté de la cascade pendant…
@@ -102,19 +103,18 @@ def mesurer_surplus(
         if production is not None and consommation_w is not None:
             estime = production * reglages.facteur_production - consommation_w
             surplus = max(surplus, estime)
-            morceaux.append(
-                f"surplus estimé {estime:.0f} W (production {production * reglages.facteur_production:.0f} W"
-                f" − consommation {consommation_w:.0f} W)"
-            )
+            morceaux.append(tr("surplus estimé {estime} W (production {production} W − consommation {consommation} W)",
+                               estime=f"{estime:.0f}", production=f"{production * reglages.facteur_production:.0f}",
+                               consommation=f"{consommation_w:.0f}"))
         if batterie_w is not None and batterie_w > 0:
             # Seule la charge venant du soleil compte : la nuit (heures creuses), le
             # chargeur peut remplir la batterie depuis le réseau (0.13.3).
             charge = batterie_w if production is None else min(batterie_w, max(0.0, production * reglages.facteur_production))
             surplus = max(surplus, charge)
             if charge < batterie_w:
-                morceaux.append(f"charge batterie {batterie_w:.0f} W dont {charge:.0f} W solaire")
+                morceaux.append(tr("charge batterie {batterie} W dont {charge} W solaire", batterie=f"{batterie_w:.0f}", charge=f"{charge:.0f}"))
             else:
-                morceaux.append(f"charge batterie {batterie_w:.0f} W")
+                morceaux.append(tr("charge batterie {batterie} W", batterie=f"{batterie_w:.0f}"))
         deficit = 0.0
         if production is not None and consommation_w is not None and estime < 0:
             # La consommation (équipements de la cascade compris) dépasse la production.
@@ -123,15 +123,15 @@ def mesurer_surplus(
             deficit = max(deficit, -batterie_w)
         if soutirage is not None and soutirage > 0:
             deficit = max(deficit, soutirage)
-        detail = ", ".join(morceaux) or "capteurs indisponibles"
+        detail = ", ".join(morceaux) or tr("capteurs indisponibles")
     else:
         if soutirage is None:
-            return MesureSurplus(0.0, 0.0, soc_ok, "capteur réseau indisponible")
+            return MesureSurplus(0.0, 0.0, soc_ok, tr("capteur réseau indisponible"))
         surplus = max(0.0, -soutirage)
         deficit = max(0.0, soutirage)
-        detail = f"injection {surplus:.0f} W" if surplus else f"soutirage {deficit:.0f} W"
+        detail = tr("injection {puissance} W", puissance=f"{surplus:.0f}") if surplus else tr("soutirage {puissance} W", puissance=f"{deficit:.0f}")
     if soc is not None:
-        detail += f", batterie {soc:.0f} %"
+        detail += ", " + tr("batterie {charge} %", charge=f"{soc:.0f}")
     return MesureSurplus(max(0.0, surplus), deficit, soc_ok, detail, soc)
 
 
@@ -167,8 +167,8 @@ class LissageSurplus:
         if total <= 0:
             return mesure
         moy_s, moy_d = surplus / total, deficit / total
-        detail = f"{mesure.detail} — moyenne {fenetre_min:g} min : "
-        detail += f"surplus {moy_s:.0f} W" if moy_s >= moy_d else f"déficit {moy_d:.0f} W"
+        detail = f"{mesure.detail} — " + tr("moyenne {minutes} min :", minutes=f"{fenetre_min:g}") + " "
+        detail += tr("surplus {puissance} W", puissance=f"{moy_s:.0f}") if moy_s >= moy_d else tr("déficit {puissance} W", puissance=f"{moy_d:.0f}")
         # Surplus et déficit se compensent sur la fenêtre : on garde le solde.
         solde = moy_s - moy_d
         return MesureSurplus(max(0.0, solde), max(0.0, -solde), mesure.soc_ok, detail, mesure.soc)
@@ -273,13 +273,12 @@ class Cascade:
                         # à température, l'activation n'a pas d'effet (consigne trop basse,
                         # module qui ne répond pas…). Il libère sa place pour un moment.
                         a_ecarter.append(cle)
-                        evenements.append(
-                            f"Surplus solaire : {e.nom} activé sans effet (0 W depuis {reglages.delai_satisfait_min:g} min)"
-                            f" — vérifier sa consigne pendant le surplus ou son module ; écarté {ECART_SANS_EFFET_MIN} min"
-                        )
+                        evenements.append(tr(
+                            "Surplus solaire : {nom} activé sans effet (0 W depuis {delai} min) — vérifier sa consigne pendant le surplus ou son module ; écarté {ecart} min",
+                            nom=e.nom, delai=f"{reglages.delai_satisfait_min:g}", ecart=ECART_SANS_EFFET_MIN))
                     else:
                         self.satisfaits.add(cle)
-                        evenements.append(f"Surplus solaire : {e.nom} satisfait (consomme {e.puissance_reelle_w:.0f} W), il ne compte plus")
+                        evenements.append(tr("Surplus solaire : {nom} satisfait (consomme {puissance} W), il ne compte plus", nom=e.nom, puissance=f"{e.puissance_reelle_w:.0f}"))
             else:
                 self.a_consomme.add(cle)
                 self.sous_seuil_depuis.pop(cle, None)
@@ -299,10 +298,9 @@ class Cascade:
         if self.tampon_depuis is None:
             self.tampon_depuis = maintenant
             if mesure.deficit_w >= SEUIL_JOURNAL_TAMPON_W:  # pas de journal pour quelques watts
-                evenements.append(
-                    f"Surplus solaire : déficit de {mesure.deficit_w:.0f} W pris sur la batterie ({mesure.soc:.0f} %),"
-                    f" au plus {reglages.tampon_duree_min:g} min"
-                )
+                evenements.append(tr(
+                    "Surplus solaire : déficit de {deficit} W pris sur la batterie ({charge} %), au plus {minutes} min",
+                    deficit=f"{mesure.deficit_w:.0f}", charge=f"{mesure.soc:.0f}", minutes=f"{reglages.tampon_duree_min:g}"))
             return True
         if ecoule(self.tampon_depuis, maintenant, reglages.tampon_duree_min):
             return False  # trop long : la coupure normale reprend (tampon_depuis reste posé)
@@ -329,7 +327,7 @@ class Cascade:
         par_cle = {e.cle: e for e in equipements}
         if not autorise:
             for cle in self.tout_couper(maintenant):
-                evenements.append(f"Surplus solaire : {par_cle[cle].nom if cle in par_cle else cle} coupé (cascade non autorisée)")
+                evenements.append(tr("Surplus solaire : {nom} coupé (cascade non autorisée)", nom=par_cle[cle].nom if cle in par_cle else cle))
             return evenements
 
         # Un équipement qui n'est plus éligible sort tout de suite de la cascade.
@@ -360,10 +358,8 @@ class Cascade:
                     cle = max(reversed(self.actifs), key=lambda c: par_cle[c].rang if c in par_cle else 10**6)
                     self._retirer(cle, maintenant)
                     libere += par_cle[cle].puissance_w if cle in par_cle else 0
-                    raison = "batterie sous le seuil" if not mesure.soc_ok else mesure.detail
-                    evenements.append(
-                        f"Surplus solaire : {par_cle[cle].nom if cle in par_cle else cle} coupé ({raison})"
-                    )
+                    raison = tr("batterie sous le seuil") if not mesure.soc_ok else mesure.detail
+                    evenements.append(tr("Surplus solaire : {nom} coupé ({raison})", nom=par_cle[cle].nom if cle in par_cle else cle, raison=raison))
                     if not mesure.soc_ok:
                         break  # batterie basse : un par délai
                 self.deficit_depuis = maintenant  # le suivant attend un nouveau délai
@@ -410,10 +406,11 @@ class Cascade:
                         self._retirer(e.cle, maintenant)
                     self._activer(prioritaire, maintenant)
                     noms = ", ".join(e.nom for e in victimes)
-                    evenements.append(
-                        f"Surplus solaire : {noms} délogé{'s' if len(victimes) > 1 else ''} au profit de {prioritaire.nom}"
-                        f" (surplus possible {disponible:.0f} W ≥ {besoin(prioritaire):.0f} W)"
-                    )
+                    evenements.append(tr(
+                        n_("Surplus solaire : {noms} délogés au profit de {prioritaire} (surplus possible {disponible} W ≥ {besoin} W)")
+                        if len(victimes) > 1 else
+                        n_("Surplus solaire : {noms} délogé au profit de {prioritaire} (surplus possible {disponible} W ≥ {besoin} W)"),
+                        noms=noms, prioritaire=prioritaire.nom, disponible=f"{disponible:.0f}", besoin=f"{besoin(prioritaire):.0f}"))
                 return evenements
             self._oublier_retour()
             # Saut : le premier équipement suivant qui tient dans le surplus.
@@ -434,6 +431,6 @@ class Cascade:
             and intervalle_ok
         ):
             self._activer(candidat, maintenant)
-            saute = f" — {prioritaire.nom} sauté ({mesure.surplus_w:.0f} W < {besoin(prioritaire):.0f} W)" if candidat is not prioritaire else ""
-            evenements.append(f"Surplus solaire : {candidat.nom} activé ({mesure.detail}){saute}")
+            saute = " — " + tr("{nom} sauté ({surplus} W < {besoin} W)", nom=prioritaire.nom, surplus=f"{mesure.surplus_w:.0f}", besoin=f"{besoin(prioritaire):.0f}") if candidat is not prioritaire else ""
+            evenements.append(tr("Surplus solaire : {nom} activé ({detail})", nom=candidat.nom, detail=mesure.detail) + saute)
         return evenements

@@ -31,6 +31,7 @@ from .bilan import ReglagesBilan
 from .droits import ReglagesDroits
 from .tempo import ReglagesTempo
 from .quota import ReglagesDureeQuotidienne
+from .textes import n_
 
 # Index des jours : identique à ``datetime.weekday()`` (0 = lundi).
 JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -38,11 +39,11 @@ JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"
 # Valeurs renvoyées par ``sensor.saison`` (intégration Saison de Home Assistant).
 SAISONS = ("spring", "summer", "autumn", "winter")
 NOMS_SAISONS = {
-    "spring": "Printemps",
-    "summer": "Été",
-    "autumn": "Automne",
-    "winter": "Hiver",
-}
+    "spring": n_("Printemps"),
+    "summer": n_("Été"),
+    "autumn": n_("Automne"),
+    "winter": n_("Hiver"),
+}  # 0.21.0 : à traduire avec tr() à l'affichage
 
 # Modes HVAC qu'un modèle peut imposer pour une saison.
 MODES_HVAC_MODELE = ("heat", "cool", "off")

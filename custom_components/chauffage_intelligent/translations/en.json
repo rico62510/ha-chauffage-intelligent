@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Chauffage intelligent",
-        "description": "Ajoute la gestion du chauffage. Les plannings, modèles et chauffages se règlent ensuite dans le panneau de l'intégration."
+        "description": "Adds heating management. Schedules, templates and heaters are then set in the integration's panel."
       }
     },
     "abort": {
-      "single_instance_allowed": "Chauffage intelligent est déjà configuré."
+      "single_instance_allowed": "Chauffage intelligent is already configured."
     }
   },
   "entity": {
@@ -18,7 +18,7 @@
     },
     "sensor": {
       "mode_effectif": {
-        "name": "Mode effectif"
+        "name": "Effective mode"
       },
       "personnes_presentes": {
         "name": "People at home"
@@ -114,111 +114,111 @@
   "selector": {
     "mode": {
       "options": {
-        "automatique": "Automatique",
-        "present_force": "Présent forcé",
-        "invite": "Invité",
-        "arret": "Arrêt (maintenance)"
+        "automatique": "Automatic",
+        "present_force": "Forced home",
+        "invite": "Guest",
+        "arret": "Off (maintenance)"
       }
     }
   },
   "services": {
     "definir_mode": {
-      "name": "Définir le mode",
-      "description": "Change le mode de la maison. Pour quitter le mode Arrêt, l'appel doit venir d'un utilisateur identifié (jamais d'une automatisation).",
+      "name": "Set mode",
+      "description": "Changes the house mode. To leave Off mode, the call must come from an identified user (never from an automation).",
       "fields": {
         "mode": {
           "name": "Mode",
-          "description": "Automatique, Présent forcé (jusqu'à minuit ou le retour d'une personne), Invité ou Arrêt."
+          "description": "Automatic, Forced home (until midnight or someone's return), Guest or Off."
         },
         "duree": {
-          "name": "Durée",
-          "description": "Mode Invité : durée en heures (valeur générale si vide)."
+          "name": "Duration",
+          "description": "Guest mode: duration in hours (general value if empty)."
         },
         "heure_fin": {
-          "name": "Heure de fin",
-          "description": "Mode Invité : heure de fin fixe, à la place d'une durée."
+          "name": "End time",
+          "description": "Guest mode: fixed end time, instead of a duration."
         },
         "chauffages": {
-          "name": "Chauffages",
-          "description": "Mode Invité : chauffages concernés (ceux marqués « invité » si vide)."
+          "name": "Heaters",
+          "description": "Guest mode: heaters concerned (those marked \"guest\" if empty)."
         }
       }
     },
     "arreter_invite": {
-      "name": "Arrêter le mode Invité",
-      "description": "Met fin au mode Invité avant son échéance."
+      "name": "Stop Guest mode",
+      "description": "Ends Guest mode before its end time."
     },
     "recalculer": {
-      "name": "Recalculer",
-      "description": "Recalcule immédiatement les consignes de tous les chauffages."
+      "name": "Recalculate",
+      "description": "Immediately recalculates the setpoints of all heaters."
     },
     "annuler_reglage_manuel": {
-      "name": "Annuler un réglage manuel",
-      "description": "Le chauffage reprend tout de suite la consigne de son planning.",
+      "name": "Cancel a manual change",
+      "description": "The heater immediately returns to its schedule's setpoint.",
       "fields": {
         "entity_id": {
-          "name": "Chauffage",
-          "description": "Thermostat concerné."
+          "name": "Heater",
+          "description": "Thermostat concerned."
         }
       }
     },
     "definir_modele": {
-      "name": "Changer de modèle",
-      "description": "Affecte un autre modèle à un chauffage.",
+      "name": "Change template",
+      "description": "Assigns another template to a heater.",
       "fields": {
         "entity_id": {
-          "name": "Chauffage",
-          "description": "Thermostat concerné."
+          "name": "Heater",
+          "description": "Thermostat concerned."
         },
         "modele_id": {
-          "name": "Identifiant du modèle",
-          "description": "Vide pour retirer le modèle."
+          "name": "Template ID",
+          "description": "Empty to remove the template."
         }
       }
     },
     "importer_configuration": {
-      "name": "Importer la configuration",
-      "description": "Remplace toute la configuration (plannings, programmes, modèles, chauffages, réglages) par celle fournie en JSON.",
+      "name": "Import configuration",
+      "description": "Replaces the whole configuration (schedules, programmes, templates, heaters, settings) with the one supplied as JSON.",
       "fields": {
         "configuration": {
           "name": "Configuration",
-          "description": "Configuration complète, au format de l'export."
+          "description": "Full configuration, in the export format."
         }
       }
     },
     "exporter_configuration": {
-      "name": "Exporter la configuration",
-      "description": "Renvoie la configuration complète au format JSON."
+      "name": "Export configuration",
+      "description": "Returns the full configuration as JSON."
     },
     "activer_invite": {
-      "name": "Enable guest mode",
-      "description": "Guest mode on the chosen heaters, with the chosen setpoint and duration.",
+      "name": "Activate Guest mode",
+      "description": "Guest mode on the chosen heaters, with the desired setpoint and duration. Conditions (window, Tempo…) still apply.",
       "fields": {
         "chauffages": {
           "name": "Heaters",
-          "description": "Heaters (those marked as guest if empty)."
+          "description": "Heaters concerned (those marked \"guest\" if empty)."
         },
         "consigne": {
           "name": "Setpoint",
-          "description": "Guest setpoint (usual setting if empty)."
+          "description": "Setpoint during this Guest mode (usual setting if empty)."
         },
         "duree": {
           "name": "Duration",
-          "description": "Duration in hours."
+          "description": "Duration in hours (general value if empty)."
         },
         "heure_fin": {
           "name": "End time",
-          "description": "Fixed end time instead of a duration."
+          "description": "Fixed end time, instead of a duration."
         }
       }
     },
     "quitter_arret": {
-      "name": "Leave stop mode",
-      "description": "Back to automatic. Refused unless called by an identified user."
+      "name": "Leave Off mode",
+      "description": "Back to Automatic. Refused if not triggered by an identified user (never by an automation)."
     },
     "forcer_chauffe": {
       "name": "Force heating",
-      "description": "Turns the water heater on now for a duration, without waiting for solar surplus.",
+      "description": "Turns the water heater on right away for a duration, without waiting for solar surplus.",
       "fields": {
         "entity_id": {
           "name": "Water heater",
@@ -226,13 +226,13 @@
         },
         "duree": {
           "name": "Duration",
-          "description": "Minutes; empty = default duration."
+          "description": "In minutes; empty = duration offered in the settings."
         }
       }
     },
     "annuler_forcage": {
-      "name": "Stop forced heating",
-      "description": "The water heater goes back to solar cascade and off-peak hours.",
+      "name": "Stop forcing",
+      "description": "The water heater goes back to the solar cascade and off-peak hours.",
       "fields": {
         "entity_id": {
           "name": "Water heater",

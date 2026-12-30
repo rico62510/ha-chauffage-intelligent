@@ -269,6 +269,31 @@ await carte._lire();
 verifier(rechargements === 1, "version installée différente : un seul rechargement automatique");
 delete donnees.version;
 
+// 0.21.0 : multilingue — la carte suit la langue de l'utilisateur dans Home Assistant
+w.fetch = async (url) => {
+  const langue = String(url).match(/langues\/(\w+)\.json/)[1];
+  return { ok: true, json: async () => JSON.parse(fs.readFileSync("./custom_components/chauffage_intelligent/frontend/langues/" + langue + ".json", "utf8")) };
+};
+carte.setConfig({ titre: "" });
+carte._hass = { ...hass, locale: { language: "en" } };
+await carte._lire();
+await attendre();
+t = carte.shadowRoot.textContent;
+verifier(t.includes("Automatic") && t.includes("Forced home") && t.includes("Tempo Red") && !t.includes("Automatique"), "anglais : en-tête traduit");
+carte._hass = { ...hass, locale: { language: "de-DE" } };
+await carte._lire();
+await attendre();
+t = carte.shadowRoot.textContent;
+verifier(t.includes("Automatisch") && t.includes("Winter"), "allemand : en-tête traduit");
+carte._hass = { ...hass, locale: { language: "pt" } }; // langue non proposée → anglais
+await carte._lire();
+await attendre();
+verifier(carte.shadowRoot.textContent.includes("Automatic"), "langue non proposée : anglais");
+carte._hass = hass;
+await carte._lire();
+await attendre();
+verifier(carte.shadowRoot.textContent.includes("Automatique"), "retour au français");
+
 carte.remove();
 editeur.remove();
 verifier(erreurs.length === 0, "aucune erreur JavaScript");

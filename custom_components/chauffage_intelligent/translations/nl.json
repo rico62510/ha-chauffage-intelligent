@@ -1,0 +1,244 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Chauffage intelligent",
+        "description": "Voegt verwarmingsbeheer toe. Planningen, sjablonen en verwarmingen stelt u daarna in via het paneel van de integratie."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Chauffage intelligent is al geconfigureerd."
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Modus"
+      }
+    },
+    "sensor": {
+      "mode_effectif": {
+        "name": "Werkelijke modus"
+      },
+      "personnes_presentes": {
+        "name": "Aanwezige personen"
+      },
+      "periode_tempo": {
+        "name": "Tempo-periode"
+      },
+      "surplus_solaire": {
+        "name": "Zonne-overschot"
+      },
+      "temperature_moyenne": {
+        "name": "Gemiddelde temperatuur"
+      },
+      "fin_invite": {
+        "name": "Einde gastmodus"
+      },
+      "solaire_energie_totale": {
+        "name": "Gebruikte zonne-energie (totaal)"
+      },
+      "solaire_energie_jour": {
+        "name": "Zonne-energie gebruikt vandaag"
+      },
+      "solaire_gain_jour": {
+        "name": "Zonnewinst vandaag"
+      },
+      "solaire_gain_mois": {
+        "name": "Zonnewinst deze maand"
+      },
+      "solaire_gain_annee": {
+        "name": "Zonnewinst dit jaar"
+      },
+      "rattrapage_hc_cout_mois": {
+        "name": "Kosten inhalen in daluren deze maand"
+      },
+      "surplus_prevu": {
+        "name": "Verwacht zonne-overschot"
+      },
+      "prevision_4h": {
+        "name": "Zonnevoorspelling 4 u"
+      },
+      "precision_prevision": {
+        "name": "Nauwkeurigheid zonnevoorspelling"
+      },
+      "tempo_couleur_aujourdhui": {
+        "name": "Tempo-kleur vandaag",
+        "state": {
+          "bleu": "Blauw",
+          "blanc": "Wit",
+          "rouge": "Rood"
+        }
+      },
+      "tempo_couleur_demain": {
+        "name": "Tempo-kleur morgen",
+        "state": {
+          "bleu": "Blauw",
+          "blanc": "Wit",
+          "rouge": "Rood"
+        }
+      },
+      "tempo_prix_kwh": {
+        "name": "Tempo kWh-prijs"
+      },
+      "tempo_jours_bleu": {
+        "name": "Tempo resterende blauwe dagen"
+      },
+      "tempo_jours_blanc": {
+        "name": "Tempo resterende witte dagen"
+      },
+      "tempo_jours_rouge": {
+        "name": "Tempo resterende rode dagen"
+      }
+    },
+    "switch": {
+      "ignorer_tempo": {
+        "name": "Tempo negeren"
+      },
+      "forcage": {
+        "name": "Geforceerd verwarmen {nom}"
+      }
+    },
+    "binary_sensor": {
+      "presence_globale": {
+        "name": "Aanwezigheid in huis"
+      },
+      "tempo_heures_creuses": {
+        "name": "Tempo daluren"
+      },
+      "tempo_probleme": {
+        "name": "Tempo-bron in storing"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "automatique": "Automatisch",
+        "present_force": "Geforceerd aanwezig",
+        "invite": "Gast",
+        "arret": "Uit (onderhoud)"
+      }
+    }
+  },
+  "services": {
+    "definir_mode": {
+      "name": "Modus instellen",
+      "description": "Wijzigt de huismodus. Om modus Uit te verlaten, moet de aanroep van een geïdentificeerde gebruiker komen (nooit van een automatisering).",
+      "fields": {
+        "mode": {
+          "name": "Modus",
+          "description": "Automatisch, Geforceerd aanwezig (tot middernacht of tot iemand terugkomt), Gast of Uit."
+        },
+        "duree": {
+          "name": "Duur",
+          "description": "Gastmodus: duur in uren (algemene waarde als leeg)."
+        },
+        "heure_fin": {
+          "name": "Eindtijd",
+          "description": "Gastmodus: vaste eindtijd, in plaats van een duur."
+        },
+        "chauffages": {
+          "name": "Verwarmingen",
+          "description": "Gastmodus: betreffende verwarmingen (die gemarkeerd als \"gast\" als leeg)."
+        }
+      }
+    },
+    "arreter_invite": {
+      "name": "Gastmodus stoppen",
+      "description": "Beëindigt de gastmodus vóór het einde."
+    },
+    "recalculer": {
+      "name": "Herberekenen",
+      "description": "Herberekent onmiddellijk de instelpunten van alle verwarmingen."
+    },
+    "annuler_reglage_manuel": {
+      "name": "Handmatige wijziging annuleren",
+      "description": "De verwarming neemt meteen weer het instelpunt van haar planning over.",
+      "fields": {
+        "entity_id": {
+          "name": "Verwarming",
+          "description": "Betreffende thermostaat."
+        }
+      }
+    },
+    "definir_modele": {
+      "name": "Sjabloon wijzigen",
+      "description": "Wijst een ander sjabloon toe aan een verwarming.",
+      "fields": {
+        "entity_id": {
+          "name": "Verwarming",
+          "description": "Betreffende thermostaat."
+        },
+        "modele_id": {
+          "name": "ID van het sjabloon",
+          "description": "Leeg om het sjabloon te verwijderen."
+        }
+      }
+    },
+    "importer_configuration": {
+      "name": "Configuratie importeren",
+      "description": "Vervangt de hele configuratie (planningen, programma's, sjablonen, verwarmingen, instellingen) door de als JSON aangeleverde.",
+      "fields": {
+        "configuration": {
+          "name": "Configuratie",
+          "description": "Volledige configuratie, in het exportformaat."
+        }
+      }
+    },
+    "exporter_configuration": {
+      "name": "Configuratie exporteren",
+      "description": "Geeft de volledige configuratie terug als JSON."
+    },
+    "activer_invite": {
+      "name": "Gastmodus activeren",
+      "description": "Gastmodus op de gekozen verwarmingen, met het gewenste instelpunt en de gewenste duur. De voorwaarden (raam, Tempo…) blijven gelden.",
+      "fields": {
+        "chauffages": {
+          "name": "Verwarmingen",
+          "description": "Betreffende verwarmingen (die gemarkeerd als \"gast\" als leeg)."
+        },
+        "consigne": {
+          "name": "Instelpunt",
+          "description": "Instelpunt tijdens deze gastmodus (gebruikelijke instelling als leeg)."
+        },
+        "duree": {
+          "name": "Duur",
+          "description": "Duur in uren (algemene waarde als leeg)."
+        },
+        "heure_fin": {
+          "name": "Eindtijd",
+          "description": "Vaste eindtijd, in plaats van een duur."
+        }
+      }
+    },
+    "quitter_arret": {
+      "name": "Modus Uit verlaten",
+      "description": "Terug naar Automatisch. Geweigerd als het niet door een geïdentificeerde gebruiker wordt gestart (nooit door een automatisering)."
+    },
+    "forcer_chauffe": {
+      "name": "Verwarmen forceren",
+      "description": "Zet de boiler meteen aan voor een bepaalde duur, zonder op het zonne-overschot te wachten.",
+      "fields": {
+        "entity_id": {
+          "name": "Boiler",
+          "description": "Schakelaar van de boiler (relais van de cascade)."
+        },
+        "duree": {
+          "name": "Duur",
+          "description": "In minuten; leeg = in de instellingen voorgestelde duur."
+        }
+      }
+    },
+    "annuler_forcage": {
+      "name": "Forceren stoppen",
+      "description": "De boiler gaat terug naar de zonnecascade en de daluren.",
+      "fields": {
+        "entity_id": {
+          "name": "Boiler",
+          "description": "Schakelaar van de boiler."
+        }
+      }
+    }
+  }
+}

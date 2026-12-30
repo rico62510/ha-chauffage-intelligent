@@ -39,6 +39,7 @@ from .modeles import (
 )
 from .modes import EFFECTIF_ABSENT, EFFECTIF_ARRET, EtatModes
 from .planning import plage_en_cours, texte_heure
+from .textes import heure, langue as tr_langue, tr
 
 
 @dataclass
@@ -131,7 +132,7 @@ def borner(valeur: float, *limites: tuple[float | None, float | None]) -> float:
 def decision_arret(chauffage: Chauffage, raison: str) -> Decision:
     """Action d'arrêt du chauffage : off, ou chauffe au hors-gel (jamais off)."""
     if chauffage.action_arret == ARRET_HORS_GEL:
-        return Decision("heat", chauffage.temperature_hors_gel, f"{raison} (hors-gel)", arret=True)
+        return Decision("heat", chauffage.temperature_hors_gel, tr("{raison} (hors-gel)", raison=raison), arret=True)
     return Decision("off", None, raison, arret=True)
 
 
@@ -154,7 +155,7 @@ def decision_ouverture(
     sans_chauffage = bool(thermostat.modes_hvac) and "heat" not in thermostat.modes_hvac
     if climatisation or sans_chauffage:
         return Decision("off", None, raison, arret=True)
-    return Decision("heat", chauffage.temperature_hors_gel, f"{raison} (hors-gel)", arret=True)
+    return Decision("heat", chauffage.temperature_hors_gel, tr("{raison} (hors-gel)", raison=raison), arret=True)
 
 
 def decider(
@@ -183,7 +184,7 @@ def decider(
 
     # 1. Mode Arrêt : tout s'arrête, même les chauffages exclus.
     if modes.effectif == EFFECTIF_ARRET:
-        return _etape(decision_arret(chauffage, "Mode Arrêt"), "mode")
+        return _etape(decision_arret(chauffage, tr("Mode Arrêt")), "mode")
 
     # 2. Chauffage exclu : l'intégration ne lui envoie rien.
     if chauffage.exclu:
@@ -200,18 +201,18 @@ def decider(
 
     # 3. Chauffage hors service (arrêt forcé).
     if not chauffage.zone_active:
-        return _etape(decision_arret(chauffage, "Hors service (arrêt forcé)"), "service")
+        return _etape(decision_arret(chauffage, tr("Hors service (arrêt forcé)")), "service")
 
     # 4. Saison, modèle, programme et planning.
     if saison is None:
-        return _etape(decision_arret(chauffage, "Saison inconnue"), "planning")
+        return _etape(decision_arret(chauffage, tr("Saison inconnue")), "planning")
     modele = config.modeles.get(chauffage.modele_id or "")
     if modele is None:
-        return _etape(decision_arret(chauffage, "Aucun modèle affecté"), "planning")
-    nom_saison = NOMS_SAISONS.get(saison, saison)
+        return _etape(decision_arret(chauffage, tr("Aucun modèle affecté")), "planning")
+    nom_saison = tr(NOMS_SAISONS.get(saison, saison))
     plage = plage_en_cours(config, chauffage, saison, maintenant)
     if plage is None:
-        return _etape(decision_arret(chauffage, f"Pas de planning ce jour ({nom_saison})"), "planning")
+        return _etape(decision_arret(chauffage, tr("Pas de planning ce jour ({saison})", saison=nom_saison)), "planning")
 
     # Réglage manuel encore valable : il lève les arrêts des étapes 5, 6 et 6 bis.
     # (pas en mode Absent pour un chauffage qui le suit : l'absence l'emporte alors).
@@ -230,21 +231,21 @@ def decider(
 
     # 5. Conditions Tempo et température extérieure.
     if condition_fausse and not manuel_valide:
-        return arret_levable(f"Coupé : {condition_fausse}",
+        return arret_levable(tr("Coupé : {condition}", condition=condition_fausse),
                              "tempo" if condition_fausse.startswith("Tempo") else "exterieur")
 
     # 6. Mode HVAC imposé par le modèle pour la saison.
     hvac = modele.mode_hvac(saison)
     if hvac == "off":
         if not manuel_valide:
-            return arret_levable(f"Modèle {modele.nom} : arrêt en {nom_saison}", "saison")
+            return arret_levable(tr("Modèle {modele} : arrêt en {saison}", modele=modele.nom, saison=nom_saison), "saison")
         hvac = "heat"  # réglage manuel : le mode réglé à la main est repris plus bas
     if hvac not in thermostat.modes_hvac and "heat" in thermostat.modes_hvac:
         hvac = "heat"  # thermostat sans climatisation : on reste en chauffage
 
     # 6 bis. Plage d'arrêt du planning (sauf mode Invité ou réglage manuel).
     if plage.arret and not concerne_invite and not manuel_valide:
-        return arret_levable(f"Planning {plage.planning.nom}, plage {texte_heure(plage.debut)} : arrêt", "plage")
+        return arret_levable(tr("Planning {planning}, plage {heure} : arrêt", planning=plage.planning.nom, heure=texte_heure(plage.debut)), "plage")
 
     # 7. Consigne.
     if concerne_invite:
@@ -254,18 +255,18 @@ def decider(
             consigne = chauffage.consigne_invite
         else:
             consigne = config.reglages.consigne_invite
-        raison = "Mode Invité"
+        raison = tr("Mode Invité")
         etape = "invite"
     elif modes.effectif == EFFECTIF_ABSENT and not chauffage.suit_absence and not (
         manuelle is not None and maintenant < manuelle.jusqua
     ):
         # Chauffage qui ne suit pas le mode Absent : il garde son planning.
         consigne = plage.temperature
-        raison = f"Planning {plage.planning.nom}, plage {texte_heure(plage.debut)} (ne suit pas le mode Absent)"
+        raison = tr("Planning {planning}, plage {heure} (ne suit pas le mode Absent)", planning=plage.planning.nom, heure=texte_heure(plage.debut))
         etape = "consigne"
     elif modes.effectif == EFFECTIF_ABSENT and prechauffage:
         consigne = plage.temperature
-        raison = f"{prechauffage} — planning {plage.planning.nom}, plage {texte_heure(plage.debut)}"
+        raison = tr("{prechauffage} — planning {planning}, plage {heure}", prechauffage=prechauffage, planning=plage.planning.nom, heure=texte_heure(plage.debut))
         etape = "absent"
     elif modes.effectif == EFFECTIF_ABSENT and chauffage.suit_absence:
         # L'absence ne fait jamais chauffer plus (ni refroidir plus) que le planning :
@@ -275,12 +276,12 @@ def decider(
             consigne = max(absence, plage.temperature)
         else:
             consigne = min(absence, plage.temperature)
-        raison = f"Mode Absent ({nom_saison})"
+        raison = tr("Mode Absent ({saison})", saison=nom_saison)
         etape = "absent"
         if consigne != absence:
-            raison += f" — planning plus bas ({plage.planning.nom})"
+            raison += " — " + tr("planning plus bas ({planning})", planning=plage.planning.nom)
     elif manuelle is not None and maintenant < manuelle.jusqua:
-        raison = f"Réglage manuel jusqu'à {manuelle.jusqua.strftime('%Hh%M')}"
+        raison = tr("Réglage manuel jusqu'à {heure}", heure=heure(manuelle.jusqua.hour * 60 + manuelle.jusqua.minute))
         etape = "manuel"
         if manuelle.hvac_mode == "off":
             return Decision("off", None, raison, etape="manuel")
@@ -289,7 +290,7 @@ def decider(
         consigne = manuelle.temperature if manuelle.temperature is not None else plage.temperature
     else:
         consigne = plage.temperature
-        raison = f"Planning {plage.planning.nom}, plage {texte_heure(plage.debut)}"
+        raison = tr("Planning {planning}, plage {heure}", planning=plage.planning.nom, heure=texte_heure(plage.debut))
         etape = "consigne"
 
     # 7 bis. Bonus du surplus solaire, sans jamais dépasser la limite de la cascade
@@ -299,14 +300,15 @@ def decider(
         # jamais au-dessus en climatisation).
         cible = chauffage.solaire.consigne_surplus
         consigne = min(consigne, cible) if hvac == "cool" else max(consigne, cible)
-        raison += f" — surplus solaire : consigne {cible:g} °C".replace(".", ",")
+        raison += " — " + tr("surplus solaire : consigne {consigne} °C", consigne=f"{cible:g}" if tr_langue() == "en" else f"{cible:g}".replace(".", ","))
     elif bonus_solaire and chauffage.solaire.bonus:
         solaire = chauffage.solaire
         if hvac == "cool":
             consigne = max(consigne - solaire.bonus, min(consigne, solaire.consigne_min))
         else:
             consigne = min(consigne + solaire.bonus, max(consigne, solaire.consigne_max))
-        raison += f" + surplus solaire ({'−' if hvac == 'cool' else '+'}{solaire.bonus:g} °C)".replace(".", ",")
+        bonus = f"{solaire.bonus:g}" if tr_langue() == "en" else f"{solaire.bonus:g}".replace(".", ",")
+        raison += " + " + tr("surplus solaire ({bonus} °C)", bonus=f"{'−' if hvac == 'cool' else '+'}{bonus}")
 
     # 8. Arrondi et limites.
     pas = thermostat.pas or config.reglages.pas_consigne
@@ -328,7 +330,7 @@ def retenir(decision: Decision, hvac_actuel: str, consigne_actuelle: float | Non
     return Decision(
         hvac_actuel,
         consigne_actuelle,
-        f"{motif} — prévu ensuite : {decision.raison}",
+        tr("{motif} — prévu ensuite : {raison}", motif=motif, raison=decision.raison),
         arret=decision.arret,
         leve_par_manuel=decision.leve_par_manuel,
         etape=decision.etape,

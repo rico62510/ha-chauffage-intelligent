@@ -13,6 +13,7 @@ from .const import LIBELLES_MODES
 from .coordinateur import Coordinateur
 from .entite import EntiteChauffage
 from .logique.modeles import Chauffage
+from .logique.textes import tr
 
 AUCUN_MODELE = "Aucun"
 
@@ -45,14 +46,15 @@ class SelecteurMode(EntiteChauffage, SelectEntity):
     def __init__(self, coordinateur: Coordinateur) -> None:
         """Prépare l'entité et ses libellés."""
         super().__init__(coordinateur, "mode")
-        self._codes = {libelle: code for code, libelle in LIBELLES_MODES.items()}
-        self._attr_options = list(LIBELLES_MODES.values())
+        self._libelles = {code: tr(libelle) for code, libelle in LIBELLES_MODES.items()}
+        self._codes = {libelle: code for code, libelle in self._libelles.items()}
+        self._attr_options = list(self._libelles.values())
 
     @property
     def current_option(self) -> str:
         """Option affichée actuellement."""
         etat = self.coordinateur.modes.etat(dt_util.now())
-        return LIBELLES_MODES[etat.mode_demande]
+        return self._libelles[etat.mode_demande]
 
     async def async_select_option(self, option: str) -> None:
         """Applique l'option choisie dans le tableau de bord."""
@@ -71,7 +73,7 @@ class SelecteurModele(EntiteChauffage, SelectEntity):
         """Prépare l'entité et ses libellés."""
         super().__init__(coordinateur, f"modele_{chauffage.entity_id}")
         self._entity_id_chauffage = chauffage.entity_id
-        self._attr_name = f"{coordinateur.nom_chauffage(chauffage)} modèle"
+        self._attr_name = tr("{nom} modèle", nom=coordinateur.nom_chauffage(chauffage))
 
     @property
     def options(self) -> list[str]:

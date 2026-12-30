@@ -77,7 +77,7 @@ async def test_planning_applique_et_mode_arret_verrouille(
 
     # Lundi 07h00 : plage de 06h30 à 20 °C
     assert appels_temp and appels_temp[-1].data["temperature"] == 20
-    assert hass.states.get("sensor.chauffage_intelligent_mode_effectif").state == "Présent"
+    assert hass.states.get("sensor.chauffage_intelligent_effective_mode").state == "Présent"
 
     # Mode Arrêt par un utilisateur
     with patch.object(module_coordinateur, "DELAI_ENTRE_COMMANDES_S", 0):

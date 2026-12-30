@@ -117,6 +117,7 @@ from .logique.tempo import (
     lire_heure, message_alerte,
 )
 from .source_tempo import async_lire_service
+from .logique.textes import heure as heure_texte, nombre, tr
 from .logique.planning import debut_plage_suivante, prochaine_consigne, valider_planning
 
 _LOGGER = logging.getLogger(__name__)
@@ -165,6 +166,7 @@ class Coordinateur:
         self.presence: bool | None = None
         self.tempo: tuple[str | None, bool | None] = (None, None)  # (couleur, heures creuses)
         self.cache_tempo = CacheTempo()  # 0.20.0 : source Tempo intégrée (service en ligne)
+        self.en_cycle: set[str] = set()  # 0.21.0 : chauffages retenus par un cycle (carte, sans lire la raison traduite)
         self._lecture_tempo: asyncio.Task | None = None
         self.temperature_exterieure: float | None = None
         self._desabonnement_sources: Callable[[], None] | None = None
@@ -927,11 +929,11 @@ class Coordinateur:
         )
 
         if self.hass.state is CoreState.running:
-            await self.async_recalculer("Démarrage de l'intégration")
+            await self.async_recalculer(tr("Démarrage de l'intégration"))
         else:
             async def _au_demarrage(_event: Event) -> None:
                 """Premier calcul une fois Home Assistant complètement démarré."""
-                await self.async_recalculer("Démarrage de Home Assistant")
+                await self.async_recalculer(tr("Démarrage de Home Assistant"))
 
             self._desabonnements.append(
                 self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _au_demarrage)
@@ -1116,7 +1118,7 @@ class Coordinateur:
         Le léger délai regroupe les mises à jour rapprochées (positions GPS, etc.).
         """
         if event.data["entity_id"] == self.config.reglages.entite_saison:
-            self._journaliser(None, "Changement de saison")
+            self._journaliser(None, tr("Changement de saison"))
         self._recalculer_bientot(DELAI_REACTION_SOURCE_S)
 
     @callback
@@ -1174,10 +1176,10 @@ class Coordinateur:
                     source=entite,
                 )
             except HomeAssistantError:
-                self._journaliser(entite, "Interrupteur ignoré : le mode Arrêt est verrouillé")
+                self._journaliser(entite, tr("Interrupteur ignoré : le mode Arrêt est verrouillé"))
                 async_dispatcher_send(self.hass, SIGNAL_MISE_A_JOUR)
 
-        self._journaliser(entite, f"Interrupteur : « {valeur} » -> {mode}")
+        self._journaliser(entite, tr("Interrupteur : « {valeur} » -> {mode}", valeur=valeur, mode=mode))
         self.hass.async_create_task(_appliquer_mode())
 
     @callback
@@ -1218,7 +1220,7 @@ class Coordinateur:
         derniere = self._derniere_commande.get(nouveau.entity_id)
         delai = self.config.reglages.delai_echo_s
         if derniere is not None and delai > 0 and (dt_util.now() - derniere).total_seconds() < delai:
-            self._journaliser(nouveau.entity_id, "Retour de l'appareil après une commande : ignoré (pas un réglage manuel)")
+            self._journaliser(nouveau.entity_id, tr("Retour de l'appareil après une commande : ignoré (pas un réglage manuel)"))
             self._recalculer_bientot()
             return
 
@@ -1230,7 +1232,7 @@ class Coordinateur:
         if etat.effectif != EFFECTIF_PRESENT or arret_impose or etat.invite_actif:
             # Mode Arrêt, Absent, Invité, ou arrêt imposé : on réimpose.
             if self.config.reglages.reimposer_arret or not decision.arret:
-                self._journaliser(entity_id, "Changement extérieur annulé")
+                self._journaliser(entity_id, tr("Changement extérieur annulé"))
                 self._recalculer_bientot()
             return
 
@@ -1247,7 +1249,7 @@ class Coordinateur:
             tempo=self._periode_tempo() if chauffage.tempo_actif else None,
         )
         self._journaliser(
-            entity_id, f"Réglage manuel gardé jusqu'à {jusqua.strftime('%Hh%M')}"
+            entity_id, tr("Réglage manuel gardé jusqu'à {heure}", heure=heure_texte(jusqua.hour * 60 + jusqua.minute))
         )
         self.hass.async_create_task(self.async_enregistrer_etat())
         self._recalculer_bientot()
@@ -1318,16 +1320,16 @@ class Coordinateur:
             if self.presence is not None and self.presence != ancienne_presence:
                 self._journaliser(
                     None,
-                    "Présence : quelqu'un est à la maison"
+                    tr("Présence : quelqu'un est à la maison")
                     if self.presence
-                    else "Présence : tout le monde est absent",
+                    else tr("Présence : tout le monde est absent"),
                 )
             # Anticipation du retour : heures de retour et rapprochements, par personne.
             retour_enregistre = False
             for personne, mesure in zip(reglages.personnes, self.mesures_personnes):
                 if self.historique_retours.mettre_a_jour(personne.entity_id, mesure.present, maintenant):
                     retour_enregistre = True
-                    self._journaliser(None, f"Retour de {mesure.nom} enregistré")
+                    self._journaliser(None, tr("Retour de {nom} enregistré", nom=mesure.nom))
                 self.rapproche[personne.entity_id] = (
                     personne.anticipation
                     and self._rapprochements.mettre_a_jour(personne, mesure.distance_km)
@@ -1354,8 +1356,9 @@ class Coordinateur:
             if self.vacances is not None and etat_modes.mode_demande == "automatique":
                 etat_modes = replace(
                     etat_modes, effectif=EFFECTIF_ABSENT,
-                    vacances=f"Vacances « {self.vacances.nom} » jusqu'au "
-                    f"{dt_util.as_local(self.vacances.fin).strftime('%d/%m à %H:%M')}",
+                    vacances=tr("Vacances « {nom} » jusqu'au {date} à {heure}", nom=self.vacances.nom,
+                                date=dt_util.as_local(self.vacances.fin).strftime("%d/%m"),
+                                heure=dt_util.as_local(self.vacances.fin).strftime("%H:%M")),
                 )
                 self._echeances.append(self.vacances.fin_mode)
             elif self.vacances is not None:
@@ -1459,6 +1462,7 @@ class Coordinateur:
                     continue
 
                 # Stabilité : gel après une chute brutale, cycles de démarrage et d'arrêt.
+                self.en_cycle.discard(entity_id)
                 attente = self._motif_attente(
                     chauffage, decision, etat, etat_modes.effectif, maintenant
                 )
@@ -1519,8 +1523,8 @@ class Coordinateur:
                     if relais.entity_id not in self.rattrapages:
                         self._journaliser(
                             relais.entity_id,
-                            f"Rattrapage en heures creuses : {compteur.heures():.2f} h sur "
-                            f"{q.duree_h:g} h, reste {compteur.restant_s(q) / 60:.0f} min",
+                            tr("Rattrapage en heures creuses : {heures} h sur {duree} h, reste {minutes} min",
+                               heures=nombre(compteur.heures(), 2), duree=f"{q.duree_h:g}", minutes=f"{compteur.restant_s(q) / 60:.0f}"),
                         )
                     self.rattrapages.add(relais.entity_id)
                     # Recalcul au moment où la durée sera atteinte, pour couper à l'heure.
@@ -1529,8 +1533,8 @@ class Coordinateur:
                     self.rattrapages.discard(relais.entity_id)
                     self._journaliser(
                         relais.entity_id,
-                        f"Fin du rattrapage : {compteur.heures():.2f} h de chauffe aujourd'hui"
-                        if compteur is not None else "Fin du rattrapage",
+                        tr("Fin du rattrapage : {heures} h de chauffe aujourd'hui", heures=nombre(compteur.heures(), 2))
+                        if compteur is not None else tr("Fin du rattrapage"),
                     )
                 await self._commander(
                     relais.entity_id, relais.valeur_marche if allume else relais.valeur_arret
@@ -1592,8 +1596,9 @@ class Coordinateur:
                 self._controles.pop(eid, None)
                 self._store_etat.async_delay_save(self._donnees_etat, 60)
                 if not compteur.atteint(q) and not compteur.eau_chaude:
-                    self._journaliser(eid, f"Créneau {fini[0]:%H:%M} → {fini[1]:%H:%M} terminé : "
-                                           f"{compteur.heures():.2f} h sur {q.duree_h:g} h")
+                    self._journaliser(eid, tr("Créneau {debut} → {fin} terminé : {heures} h sur {duree} h",
+                                              debut=f"{fini[0]:%H:%M}", fin=f"{fini[1]:%H:%M}",
+                                              heures=nombre(compteur.heures(), 2), duree=f"{q.duree_h:g}"))
             return
         actuel = self.creneaux.get(eid)
         depart = debut_rattrapage(q, hc_depuis) or hc_depuis
@@ -1604,7 +1609,7 @@ class Coordinateur:
             depart_l, fin_l = (dt_util.as_local(x) for x in creneau)
             self.creneaux[eid] = creneau
             self._store_etat.async_delay_save(self._donnees_etat, 5)
-            self._journaliser(eid, f"Créneau de chauffe de la nuit : {depart_l:%H:%M} → {fin_l:%H:%M}")
+            self._journaliser(eid, tr("Créneau de chauffe de la nuit : {debut} → {fin}", debut=f"{depart_l:%H:%M}", fin=f"{fin_l:%H:%M}"))
             actuel = creneau
         debut, fin = actuel
         if q.controle_min <= 0 or not doit_chauffer or not debut <= maintenant < fin:
@@ -1617,9 +1622,9 @@ class Coordinateur:
         self._echeances.append(maintenant + timedelta(minutes=q.controle_min))
         etat = self.hass.states.get(eid)
         if etat is None or etat.state in ETATS_INDISPONIBLES:
-            self._journaliser(eid, "Garde-fou : chauffe-eau indisponible pendant son créneau de chauffe")
+            self._journaliser(eid, tr("Garde-fou : chauffe-eau indisponible pendant son créneau de chauffe"))
         elif etat.state != relais.valeur_marche and dernier is not None:
-            self._journaliser(eid, "Garde-fou : chauffe-eau à l'arrêt pendant son créneau, commande renvoyée")
+            self._journaliser(eid, tr("Garde-fou : chauffe-eau à l'arrêt pendant son créneau, commande renvoyée"))
 
     def _hc_depuis(self) -> datetime | None:
         """Début des heures creuses en cours, sinon None.
@@ -1682,7 +1687,7 @@ class Coordinateur:
                 self.hass, reglages, self.cache_tempo, dt_util.now().replace(tzinfo=None))
             self._store_etat.async_delay_save(self._donnees_etat, 5)
             if change:
-                self._journaliser(None, "Tempo : nouvelle couleur reçue du service en ligne")
+                self._journaliser(None, tr("Tempo : nouvelle couleur reçue du service en ligne"))
             self._recalculer_bientot(DELAI_REACTION_SOURCE_S)
 
         self._lecture_tempo = self.hass.async_create_background_task(_lire(), "chauffage_intelligent_tempo")
@@ -1814,7 +1819,7 @@ class Coordinateur:
         )
         gel = self._chutes.gel_jusqua(chauffage.entity_id, maintenant)
         if gel is not None and effectif != EFFECTIF_ARRET:
-            return f"Chute de température : aucune décision avant {gel.strftime('%Hh%M')}"
+            return tr("Chute de température : aucune décision avant {heure}", heure=heure_texte(gel.hour * 60 + gel.minute))
         attente = attente_cycle(
             chauffage,
             allume=etat.state != "off",
@@ -1823,6 +1828,7 @@ class Coordinateur:
             maintenant=maintenant,
         )
         if attente:
+            self.en_cycle.add(chauffage.entity_id)
             fin = fin_attente_cycle(chauffage, etat.state != "off", etat.last_changed)
             if fin is not None:
                 self._echeances.append(fin)
@@ -2061,10 +2067,10 @@ class Coordinateur:
         domaine = entity_id.split(".", 1)[0]
         if domaine not in ("switch", "input_boolean", "light", "select", "input_select"):
             self._journaliser(
-                entity_id, "Bascule non remise au repos : cette entité ne peut pas être commandée"
+                entity_id, tr("Bascule non remise au repos : cette entité ne peut pas être commandée")
             )
             return
-        self._journaliser(entity_id, f"Fin du Présent forcé : interrupteur remis sur « {interrupteur.etat_repos} »")
+        self._journaliser(entity_id, tr("Fin du Présent forcé : interrupteur remis sur « {etat} »", etat=interrupteur.etat_repos))
         await self._commander(entity_id, interrupteur.etat_repos)
 
     async def _commander(self, entity_id: str, valeur: str) -> None:
@@ -2090,9 +2096,9 @@ class Coordinateur:
                 await self.hass.services.async_call(
                     domaine, service, {"entity_id": entity_id}, blocking=True, context=contexte
                 )
-            self._journaliser(entity_id, f"Actionneur : {valeur}")
+            self._journaliser(entity_id, tr("Actionneur : {valeur}", valeur=valeur))
         except (HomeAssistantError, ValueError) as erreur:
-            self._journaliser(entity_id, f"Échec de la commande « {valeur} » : {erreur}")
+            self._journaliser(entity_id, tr("Échec de la commande « {valeur} » : {erreur}", valeur=valeur, erreur=erreur))
 
     async def _appliquer(self, entity_id: str, decision: Decision, etat: State) -> None:
         """Envoie au thermostat seulement ce qui diffère de son état actuel."""
@@ -2133,7 +2139,7 @@ class Coordinateur:
             # Un thermostat en panne (ex. Overkiz sans Internet) ne bloque pas les autres :
             # nouvelle tentative au calcul suivant.
             _LOGGER.warning("Commande refusée par %s : %s", entity_id, erreur)
-            self._journaliser(entity_id, f"Commande refusée : {erreur}")
+            self._journaliser(entity_id, tr("Commande refusée : {erreur}", erreur=erreur))
             return
 
         texte = decision.hvac_mode if decision.consigne is None else (
@@ -2184,13 +2190,13 @@ class Coordinateur:
         # Un changement de mode demandé efface les réglages manuels en cours.
         self.manuelles.clear()
         await self.async_enregistrer_etat()
-        await self.async_recalculer(f"Mode demandé : {mode}")
+        await self.async_recalculer(tr("Mode demandé : {mode}", mode=mode))
 
     async def async_arreter_invite(self) -> None:
         """Met fin au mode Invité puis recalcule."""
         self.modes.arreter_invite()
         await self.async_enregistrer_etat()
-        await self.async_recalculer("Fin du mode Invité")
+        await self.async_recalculer(tr("Fin du mode Invité"))
 
     def _suivre_forcage(self, relais, eau_chaude: bool, effectif: str, maintenant: datetime) -> bool:
         """Forçage du relais : vrai tant qu'il dure ; fin à l'échéance, eau chaude ou mode Arrêt."""
@@ -2199,7 +2205,7 @@ class Coordinateur:
             return False
         r = self.config.reglages.solaire
         if effectif == EFFECTIF_ARRET:
-            motif = "mode Arrêt"
+            motif = tr("mode Arrêt")
         else:
             puissance = (
                 self._lire_nombre(relais.solaire.entite_puissance) if relais.solaire.entite_puissance else None
@@ -2216,7 +2222,7 @@ class Coordinateur:
             return True
         del self.forcages[relais.entity_id]
         duree = (maintenant - forcage.debut).total_seconds() / 60
-        self._journaliser(relais.entity_id, f"Fin du forçage ({motif}) après {duree:.0f} min")
+        self._journaliser(relais.entity_id, tr("Fin du forçage ({motif}) après {minutes} min", motif=motif, minutes=f"{duree:.0f}"))
         self._store_etat.async_delay_save(self._donnees_etat, 5)
         return False
 
@@ -2300,10 +2306,10 @@ class Coordinateur:
         """Force un relais (chauffe-eau) en marche pendant ``duree_min`` (durée proposée sinon)."""
         relais = self.config.relais.get(entity_id)
         if relais is None:
-            raise HomeAssistantError(f"Relais inconnu : {entity_id}")
+            raise HomeAssistantError(tr("Relais inconnu : {entite}", entite=entity_id))
         maintenant = dt_util.now()
         if self.modes.etat(maintenant).effectif == EFFECTIF_ARRET:
-            raise HomeAssistantError("Forçage impossible en mode Arrêt.")
+            raise HomeAssistantError(tr("Forçage impossible en mode Arrêt."))
         compteur = self.compteurs.get(entity_id)
         forcage = Forcage.demarrer(
             maintenant, duree_min if duree_min is not None else relais.forcage_min,
@@ -2313,11 +2319,11 @@ class Coordinateur:
         nom = relais.nom or (self.hass.states.get(entity_id).name if self.hass.states.get(entity_id) else entity_id)
         self._journaliser(
             entity_id,
-            f"Forçage de {nom} : chauffe pendant {forcage.restant_min(maintenant):.0f} min, "
-            f"jusqu'à {dt_util.as_local(forcage.fin):%H:%M}",
+            tr("Forçage de {nom} : chauffe pendant {minutes} min, jusqu'à {heure}", nom=nom,
+               minutes=f"{forcage.restant_min(maintenant):.0f}", heure=f"{dt_util.as_local(forcage.fin):%H:%M}"),
         )
         await self.async_enregistrer_etat()
-        await self.async_recalculer(f"Forçage de {nom}")
+        await self.async_recalculer(tr("Forçage de {nom}", nom=nom))
 
     async def async_annuler_forcage(self, entity_id: str) -> None:
         """Arrête le forçage d'un relais ; il reprend la cascade et les heures creuses."""
@@ -2325,33 +2331,33 @@ class Coordinateur:
         if forcage is None:
             return
         duree = (dt_util.now() - forcage.debut).total_seconds() / 60
-        self._journaliser(entity_id, f"Forçage arrêté à la demande après {duree:.0f} min")
+        self._journaliser(entity_id, tr("Forçage arrêté à la demande après {minutes} min", minutes=f"{duree:.0f}"))
         await self.async_enregistrer_etat()
-        await self.async_recalculer(f"Forçage arrêté : {entity_id}")
+        await self.async_recalculer(tr("Forçage arrêté : {entite}", entite=entity_id))
 
     async def async_annuler_manuel(self, entity_id: str) -> None:
         """Oublie le réglage manuel d'un chauffage ; il reprend son planning."""
         if self.manuelles.pop(entity_id, None) is not None:
             await self.async_enregistrer_etat()
-        await self.async_recalculer(f"Réglage manuel annulé : {entity_id}")
+        await self.async_recalculer(tr("Réglage manuel annulé : {entite}", entite=entity_id))
 
     async def async_definir_modele(self, entity_id: str, modele_id: str | None) -> None:
         """Change le modèle actif d'un chauffage et l'enregistre."""
         chauffage = self.config.chauffages.get(entity_id)
         if chauffage is None:
-            raise HomeAssistantError(f"Chauffage inconnu : {entity_id}")
+            raise HomeAssistantError(tr("Chauffage inconnu : {entite}", entite=entity_id))
         if modele_id is not None and modele_id not in self.config.modeles:
-            raise HomeAssistantError(f"Modèle inconnu : {modele_id}")
+            raise HomeAssistantError(tr("Modèle inconnu : {modele}", modele=modele_id))
         chauffage.modele_id = modele_id
         await self.async_enregistrer_configuration()
-        await self.async_recalculer(f"Modèle changé pour {self.nom_chauffage(chauffage)}")
+        await self.async_recalculer(tr("Modèle changé pour {nom}", nom=self.nom_chauffage(chauffage)))
 
     async def async_definir_ignorer_tempo(self, ignorer: bool) -> None:
         """Interrupteur général « Ignorer Tempo » : toutes les grilles Tempo deviennent vraies."""
         self.config.reglages.ignorer_tempo = ignorer
         await self.async_enregistrer_configuration()
         await self.async_recalculer(
-            "Tempo ignoré" if ignorer else "Tempo de nouveau pris en compte"
+            tr("Tempo ignoré") if ignorer else tr("Tempo de nouveau pris en compte")
         )
 
     async def async_remplacer_configuration(self, donnees: dict[str, Any]) -> Configuration:
@@ -2363,18 +2369,18 @@ class Coordinateur:
             erreurs.extend(valider_planning(planning))
         for programme in nouvelle.programmes.values():
             erreurs.extend(
-                f"Programme {programme.nom} : planning inconnu {p}"
+                tr("Programme {programme} : planning inconnu {planning}", programme=programme.nom, planning=p)
                 for p in programme.jours.values()
                 if p not in nouvelle.plannings
             )
         for modele in nouvelle.modeles.values():
             erreurs.extend(
-                f"Modèle {modele.nom} : programme inconnu {p}"
+                tr("Modèle {modele} : programme inconnu {programme}", modele=modele.nom, programme=p)
                 for p in modele.programmes.values()
                 if p not in nouvelle.programmes
             )
         if erreurs:
-            raise HomeAssistantError("Configuration refusée : " + " ; ".join(erreurs))
+            raise HomeAssistantError(tr("Configuration refusée : {erreurs}", erreurs=" ; ".join(erreurs)))
         chauffages_changes = (
             set(nouvelle.chauffages) != set(self.config.chauffages)
             or set(nouvelle.stocks) != set(self.config.stocks)  # capteurs des stocks
@@ -2390,5 +2396,5 @@ class Coordinateur:
             return nouvelle
         self._suivre_thermostats()
         self._suivre_sources()
-        await self.async_recalculer("Configuration mise à jour")
+        await self.async_recalculer(tr("Configuration mise à jour"))
         return nouvelle

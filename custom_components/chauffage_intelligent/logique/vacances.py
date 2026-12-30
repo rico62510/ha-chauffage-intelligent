@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
+from .textes import tr
 
 
 @dataclass
@@ -111,12 +112,12 @@ def vacances_en_cours(
         if calendrier is None or calendrier[0] != "on":
             return None
         attributs = calendrier[1]
-        nom = str(attributs.get("message") or "Vacances")
+        nom = str(attributs.get("message") or tr("Vacances"))
         if reglages.mot_cle and reglages.mot_cle.lower() not in nom.lower():
             return None
         candidats.append((nom, _lire(attributs.get("start_time"), fuseau), _lire(attributs.get("end_time"), fuseau)))
     else:
-        candidats = [(p.nom or "Vacances", _lire(p.debut, fuseau), _lire(p.fin, fuseau)) for p in reglages.periodes]
+        candidats = [(p.nom or tr("Vacances"), _lire(p.debut, fuseau), _lire(p.fin, fuseau)) for p in reglages.periodes]
     for nom, debut, fin in candidats:
         if debut is None or fin is None or not debut <= maintenant < fin:
             continue

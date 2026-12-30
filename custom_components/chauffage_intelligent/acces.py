@@ -22,15 +22,16 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
 from .logique.droits import NOMS_PROFILS, ReglagesDroits
+from .logique.textes import n_, tr
 
 # Ce que chaque droit permet, pour les messages de refus
 DESCRIPTIONS: dict[str, str] = {
-    "carte": "voir le chauffage",
-    "modes": "changer le mode du chauffage ou forcer un équipement",
-    "couts": "voir les coûts",
-    "panneau": "ouvrir le panneau Chauffage",
-    "plannings": "modifier les plannings, les saisons et les modèles",
-    "reglages": "modifier les réglages de l'intégration",
+    "carte": n_("voir le chauffage"),
+    "modes": n_("changer le mode du chauffage ou forcer un équipement"),
+    "couts": n_("voir les coûts"),
+    "panneau": n_("ouvrir le panneau Chauffage"),
+    "plannings": n_("modifier les plannings, les saisons et les modèles"),
+    "reglages": n_("modifier les réglages de l'intégration"),
 }
 
 
@@ -42,8 +43,8 @@ def reglages_droits(hass: HomeAssistant) -> ReglagesDroits:
 
 def message_refus(profil: str, droit: str) -> str:
     """Message affiché quand un droit manque."""
-    return (f"Droit insuffisant : le profil « {NOMS_PROFILS.get(profil, profil)} » ne permet pas de "
-            f"{DESCRIPTIONS.get(droit, droit)}. Demandez à un administrateur de Home Assistant.")
+    return tr("Droit insuffisant : le profil « {profil} » ne permet pas de {action}. Demandez à un administrateur de Home Assistant.",
+              profil=tr(NOMS_PROFILS.get(profil, profil)), action=tr(DESCRIPTIONS.get(droit, droit)))
 
 
 def exiger(droit: str) -> Callable:

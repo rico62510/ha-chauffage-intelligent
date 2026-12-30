@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
+from .textes import n_, tr
 
 URL_DEFAUT = "https://www.api-couleur-tempo.fr/api"
 CODES_COULEUR = {1: "bleu", 2: "blanc", 3: "rouge"}
@@ -37,11 +38,11 @@ SOURCES = (SOURCE_CAPTEURS, SOURCE_API)
 # grille de l'onglet Énergie. Les heures restent modifiables (vérifier son contrat).
 OFFRE_PERSO = "perso"
 OFFRES: dict[str, dict[str, Any]] = {
-    "edf_tempo": {"nom": "EDF Tempo (tarif réglementé)", "hc_debut": "22:00", "hc_fin": "06:00",
+    "edf_tempo": {"nom": n_("EDF Tempo (tarif réglementé)"), "hc_debut": "22:00", "hc_fin": "06:00",
                   "debut_jour": "06:00", "prix_auto": True},
     "octopus_octotempo": {"nom": "Octopus Energy OctoTempo", "hc_debut": "21:00", "hc_fin": "07:00",
                           "debut_jour": "06:00", "prix_auto": False},
-    OFFRE_PERSO: {"nom": "Autre offre (réglages libres)"},
+    OFFRE_PERSO: {"nom": n_("Autre offre (réglages libres)")},
 }
 
 
@@ -285,13 +286,11 @@ def message_alerte(source: str, etat: str, cache: CacheTempo | None, capteur: st
     if etat == ETAT_OK:
         return ""
     if source == SOURCE_API:
-        cause = "le service Tempo en ligne ne répond pas"
+        cause = tr("le service Tempo en ligne ne répond pas")
         if cache is not None and cache.erreur:
             cause += f" ({cache.erreur})"
     else:
-        cause = f"le capteur Tempo {capteur} est indisponible" if capteur else "aucun capteur Tempo n'est réglé"
+        cause = tr("le capteur Tempo {capteur} est indisponible", capteur=capteur) if capteur else tr("aucun capteur Tempo n'est réglé")
     if etat == ETAT_DEGRADE:
-        return (f"Tempo : {cause}. La couleur du jour, gardée en mémoire, reste utilisée ; "
-                "l'intégration fonctionne normalement.")
-    return (f"Tempo indisponible : {cause}. Les chauffages suivent leur réglage « si Tempo est "
-            "indisponible » ; ce n'est pas une panne de l'intégration.")
+        return tr("Tempo : {cause}. La couleur du jour, gardée en mémoire, reste utilisée ; l'intégration fonctionne normalement.", cause=cause)
+    return tr("Tempo indisponible : {cause}. Les chauffages suivent leur réglage « si Tempo est indisponible » ; ce n'est pas une panne de l'intégration.", cause=cause)

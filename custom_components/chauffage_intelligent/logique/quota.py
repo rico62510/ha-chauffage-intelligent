@@ -32,6 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Any
+from .textes import nombre, tr
 
 
 TYPES_CHAUFFE_EAU = ("electrique", "thermodynamique")
@@ -166,7 +167,7 @@ class CompteurQuotidien:
                 # Le temps écoulé avant la bascule compte pour la journée qui se termine :
                 # il est simplement abandonné avec elle.
                 evenements.append(
-                    f"Nouvelle journée : {self.heures():.2f} h de chauffe la veille"
+                    tr("Nouvelle journée : {heures} h de chauffe la veille", heures=nombre(self.heures(), 2))
                 )
             self.debut = debut
             self.secondes = 0.0
@@ -196,9 +197,9 @@ class CompteurQuotidien:
         avant = self.eau_chaude
         self.eau_chaude = eau_chaude_indicateur(reglages, etat, self.eau_chaude)
         if self.eau_chaude and not avant:
-            return [f"Eau chaude ({etat}{' °C' if _nombre(etat) is not None else ''}) : chauffe-eau arrêté, durée du jour tenue pour atteinte"]
+            return [tr("Eau chaude ({etat}) : chauffe-eau arrêté, durée du jour tenue pour atteinte", etat=f"{etat}{' °C' if _nombre(etat) is not None else ''}")]
         if avant and not self.eau_chaude:
-            return [f"Eau à réchauffer ({etat}{' °C' if _nombre(etat) is not None else ''})"]
+            return [tr("Eau à réchauffer ({etat})", etat=f"{etat}{' °C' if _nombre(etat) is not None else ''}")]
         return []
 
     def heures(self) -> float:

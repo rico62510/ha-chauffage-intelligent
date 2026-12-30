@@ -635,5 +635,26 @@ for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true
   el._original = brouillon;
   el.panel = { config: { version: null } };
 }
+// 0.21.0 : panneau en anglais (langue de l'utilisateur dans Home Assistant)
+{
+  w.fetch = async (url) => {
+    const langue = String(url).match(/langues\/(\w+)\.json/)[1];
+    return { ok: true, json: async () => JSON.parse(fs.readFileSync("./custom_components/chauffage_intelligent/frontend/langues/" + langue + ".json", "utf8")) };
+  };
+  const p = w.document.createElement("chauffage-intelligent-panneau");
+  w.document.body.appendChild(p);
+  p.hass = { ...hass, locale: { language: "en" } };
+  await new Promise((r) => setTimeout(r, 60));
+  let texte = p.shadowRoot.textContent;
+  ok(texte.includes("Schedules") && texte.includes("Heaters") && texte.includes("About") && !texte.includes("Présence et modes"), "anglais : onglets traduits");
+  p._onglet = "general"; p._rendre();
+  texte = p.shadowRoot.textContent;
+  ok(texte.includes("Outdoor temperature") && texte.includes("Sudden temperature drop"), "anglais : onglet Général traduit");
+  p._onglet = "chauffages"; p._rendre();
+  ok(p.shadowRoot.textContent.includes("Activation conditions"), "anglais : onglet Chauffages traduit");
+  p.remove();
+  // retour au français pour la suite éventuelle
+  await (async () => { const q = w.document.createElement("chauffage-intelligent-panneau"); w.document.body.appendChild(q); q.hass = hass; await new Promise((r) => setTimeout(r, 30)); q.remove(); })();
+}
 if (erreurs.length) throw new Error(`ÉCHEC : ${erreurs.length} erreur(s) JavaScript dans le panneau`);
 console.log("TOUT OK");

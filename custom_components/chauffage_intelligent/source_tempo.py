@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .logique.tempo import CacheTempo, ReglagesTempo
+from .logique.textes import tr
 
 _LOGGER = logging.getLogger(__name__)
 DELAI_S = 15  # délai maximal d'une requête
@@ -28,7 +29,7 @@ async def _lire_json(session: aiohttp.ClientSession, url: str) -> Any:
     async with asyncio.timeout(DELAI_S):
         async with session.get(url, headers={"Accept": "application/json"}) as reponse:
             if reponse.status != 200:
-                raise ValueError(f"réponse HTTP {reponse.status}")
+                raise ValueError(tr("réponse HTTP {code}", code=reponse.status))
             return await reponse.json(content_type=None)
 
 
@@ -45,9 +46,9 @@ async def async_lire_service(hass: HomeAssistant, reglages: ReglagesTempo, cache
         for chemin in ("jourTempo/today", "jourTempo/tomorrow"):
             cache.integrer_jour(await _lire_json(session, f"{base}/{chemin}"))
         if not cache.jours:
-            raise ValueError("aucune couleur dans la réponse")
+            raise ValueError(tr("aucune couleur dans la réponse"))
     except (aiohttp.ClientError, TimeoutError, ValueError) as erreur:
-        message = "délai dépassé" if isinstance(erreur, TimeoutError) else str(erreur) or type(erreur).__name__
+        message = tr("délai dépassé") if isinstance(erreur, TimeoutError) else str(erreur) or type(erreur).__name__
         if cache.erreur != message:
             _LOGGER.warning("Service Tempo injoignable (%s) : la couleur en mémoire reste utilisée", message)
         cache.noter_echec(maintenant, message)

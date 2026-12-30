@@ -26,6 +26,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from .textes import n_
 
 PAS_MIN = 15  # résolution de la courbe prévue
 HORIZON_H = 4
@@ -350,5 +351,5 @@ def prevoir(
         "kwh_2h": round(energies[2], 2) if connu else None,
         "kwh_4h": round(energies[4], 2) if connu else None,
         "courbe": points,
-        "source": "mesure + météo" if indice is not None and courbe_meteo else ("mesure" if indice is not None else ("météo" if courbe_meteo else "aucune")),
+        "source": n_("mesure + météo") if indice is not None and courbe_meteo else (n_("mesure") if indice is not None else (n_("météo") if courbe_meteo else n_("aucune"))),
     }

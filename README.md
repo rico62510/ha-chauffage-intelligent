@@ -50,7 +50,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.20.3** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.21.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -433,6 +433,16 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_intelligent/exporter` (administrateur).
+
+## Multilingue (version 0.21.0)
+
+L'intégration parle désormais six langues : **français, anglais, allemand, néerlandais, espagnol et italien**.
+
+- **Panneau et carte** : ils suivent la langue de l'utilisateur dans Home Assistant (profil). Une langue non prise en charge bascule sur l'anglais.
+- **Messages du serveur** (raisons des consignes, journal, avertissements Tempo, noms et descriptions des entités) : ils suivent la langue du système de Home Assistant (Paramètres > Système > Général). Après un changement de langue, redémarrez Home Assistant.
+- Les identifiants d'entités ne changent pas avec la langue : les automatisations existantes continuent de fonctionner.
+- Les traductions sont regroupées dans `frontend/langues/*.json` (le texte français sert de clé). Une traduction maladroite ? Signalez-la dans une *issue* GitHub en citant la phrase et la correction proposée.
+- Un test vérifie à chaque publication que toutes les langues sont complètes.
 
 ## Rechargement automatique après une mise à jour (version 0.20.3)
 

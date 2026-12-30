@@ -21,13 +21,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .textes import n_
+
 PROFILS: tuple[str, ...] = ("lecture", "utilisateur", "superviseur", "gestionnaire", "administrateur")
 NOMS_PROFILS: dict[str, str] = {
-    "lecture": "Lecture",
-    "utilisateur": "Utilisateur",
-    "superviseur": "Superviseur",
-    "gestionnaire": "Gestionnaire",
-    "administrateur": "Administrateur",
+    "lecture": n_("Lecture"),
+    "utilisateur": n_("Utilisateur"),
+    "superviseur": n_("Superviseur"),
+    "gestionnaire": n_("Gestionnaire"),
+    "administrateur": n_("Administrateur"),
 }
 
 # Droit -> premier profil qui le possède (les profils suivants l'ont aussi)

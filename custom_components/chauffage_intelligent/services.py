@@ -27,6 +27,7 @@ from .const import (
 from .acces import async_verifier
 from .coordinateur import Coordinateur
 from .logique.modes import MODES_DEMANDABLES
+from .logique.textes import tr
 
 SCHEMA_DEFINIR_MODE = vol.Schema(
     {
@@ -59,7 +60,7 @@ def _coordinateur(hass: HomeAssistant) -> Coordinateur:
     """Coordinateur actif, ou erreur claire si l'intégration n'est pas configurée."""
     coordinateur = hass.data.get(DOMAIN)
     if coordinateur is None:
-        raise HomeAssistantError("Chauffage intelligent n'est pas encore configuré.")
+        raise HomeAssistantError(tr("Chauffage intelligent n'est pas encore configuré."))
     return coordinateur
 
 
@@ -100,7 +101,7 @@ def async_enregistrer_services(hass: HomeAssistant) -> None:
         await async_verifier(hass, appel.context, "modes")  # 0.19.0 : droits
         if appel.context.user_id is None:
             raise HomeAssistantError(
-                "Le mode Arrêt ne peut être quitté que par une action manuelle (utilisateur identifié)."
+                tr("Le mode Arrêt ne peut être quitté que par une action manuelle (utilisateur identifié).")
             )
         await _coordinateur(hass).async_definir_mode("automatique", utilisateur_identifie=True)
 
@@ -112,7 +113,7 @@ def async_enregistrer_services(hass: HomeAssistant) -> None:
     async def recalculer(appel: ServiceCall) -> None:
         """Service recalculer : recalcul immédiat."""
         await async_verifier(hass, appel.context, "modes")  # 0.19.0 : droits
-        await _coordinateur(hass).async_recalculer("Recalcul demandé")
+        await _coordinateur(hass).async_recalculer(tr("Recalcul demandé"))
 
     async def annuler_manuel(appel: ServiceCall) -> None:
         """Service annuler_reglage_manuel."""
@@ -130,7 +131,7 @@ def async_enregistrer_services(hass: HomeAssistant) -> None:
         """Service importer_configuration (utilisateur identifié obligatoire)."""
         await async_verifier(hass, appel.context, "reglages")  # 0.19.0 : droits
         if appel.context.user_id is None:
-            raise HomeAssistantError("L'import de configuration demande un utilisateur identifié.")
+            raise HomeAssistantError(tr("L'import de configuration demande un utilisateur identifié."))
         await _coordinateur(hass).async_remplacer_configuration(appel.data["configuration"])
 
     async def exporter(appel: ServiceCall) -> ServiceResponse:

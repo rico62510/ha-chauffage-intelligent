@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from .textes import tr
 
 DUREE_MIN = 5.0  # minutes
 DUREE_MAX = 720.0  # 12 h
@@ -57,11 +58,11 @@ class Forcage:
     ) -> str | None:
         """None si le forçage continue, sinon la raison de sa fin (texte du journal)."""
         if maintenant >= self.fin:
-            return "durée écoulée"
+            return tr("durée écoulée")
         if not fin_si_chaud:
             return None
         if eau_chaude and not self.chaud_au_debut:
-            return "eau chaude (indicateur)"
+            return tr("eau chaude (indicateur)")
         if not eau_chaude:
             self.chaud_au_debut = False  # redevenu froid : un retour au chaud finira le forçage
         if puissance_w is None or puissance_nominale_w <= 0:
@@ -72,7 +73,7 @@ class Forcage:
             if self.bas_depuis is None:
                 self.bas_depuis = maintenant
             elif maintenant - self.bas_depuis >= timedelta(minutes=delai_min):
-                return "eau chaude (le cumulus ne consomme plus)"
+                return tr("eau chaude (le cumulus ne consomme plus)")
         else:
             self.bas_depuis = None
         return None

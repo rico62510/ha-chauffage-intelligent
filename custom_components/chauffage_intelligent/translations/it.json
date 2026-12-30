@@ -1,0 +1,244 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Chauffage intelligent",
+        "description": "Aggiunge la gestione del riscaldamento. Pianificazioni, modelli e riscaldamenti si impostano poi nel pannello dell'integrazione."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Chauffage intelligent è già configurato."
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Modalità"
+      }
+    },
+    "sensor": {
+      "mode_effectif": {
+        "name": "Modalità effettiva"
+      },
+      "personnes_presentes": {
+        "name": "Persone presenti"
+      },
+      "periode_tempo": {
+        "name": "Periodo Tempo"
+      },
+      "surplus_solaire": {
+        "name": "Surplus solare"
+      },
+      "temperature_moyenne": {
+        "name": "Temperatura media"
+      },
+      "fin_invite": {
+        "name": "Fine modalità Ospite"
+      },
+      "solaire_energie_totale": {
+        "name": "Energia solare usata (totale)"
+      },
+      "solaire_energie_jour": {
+        "name": "Energia solare usata oggi"
+      },
+      "solaire_gain_jour": {
+        "name": "Guadagno solare oggi"
+      },
+      "solaire_gain_mois": {
+        "name": "Guadagno solare del mese"
+      },
+      "solaire_gain_annee": {
+        "name": "Guadagno solare dell'anno"
+      },
+      "rattrapage_hc_cout_mois": {
+        "name": "Costo del recupero nelle ore vuote del mese"
+      },
+      "surplus_prevu": {
+        "name": "Surplus solare previsto"
+      },
+      "prevision_4h": {
+        "name": "Previsione solare 4 h"
+      },
+      "precision_prevision": {
+        "name": "Precisione della previsione solare"
+      },
+      "tempo_couleur_aujourdhui": {
+        "name": "Colore Tempo oggi",
+        "state": {
+          "bleu": "Blu",
+          "blanc": "Bianco",
+          "rouge": "Rosso"
+        }
+      },
+      "tempo_couleur_demain": {
+        "name": "Colore Tempo domani",
+        "state": {
+          "bleu": "Blu",
+          "blanc": "Bianco",
+          "rouge": "Rosso"
+        }
+      },
+      "tempo_prix_kwh": {
+        "name": "Tempo prezzo del kWh"
+      },
+      "tempo_jours_bleu": {
+        "name": "Tempo giorni blu restanti"
+      },
+      "tempo_jours_blanc": {
+        "name": "Tempo giorni bianchi restanti"
+      },
+      "tempo_jours_rouge": {
+        "name": "Tempo giorni rossi restanti"
+      }
+    },
+    "switch": {
+      "ignorer_tempo": {
+        "name": "Ignora Tempo"
+      },
+      "forcage": {
+        "name": "Forzatura {nom}"
+      }
+    },
+    "binary_sensor": {
+      "presence_globale": {
+        "name": "Presenza in casa"
+      },
+      "tempo_heures_creuses": {
+        "name": "Tempo ore vuote"
+      },
+      "tempo_probleme": {
+        "name": "Tempo fonte in errore"
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "automatique": "Automatico",
+        "present_force": "Presenza forzata",
+        "invite": "Ospite",
+        "arret": "Spento (manutenzione)"
+      }
+    }
+  },
+  "services": {
+    "definir_mode": {
+      "name": "Imposta la modalità",
+      "description": "Cambia la modalità della casa. Per uscire dalla modalità Spento, la chiamata deve provenire da un utente identificato (mai da un'automazione).",
+      "fields": {
+        "mode": {
+          "name": "Modalità",
+          "description": "Automatico, Presenza forzata (fino a mezzanotte o al rientro di una persona), Ospite o Spento."
+        },
+        "duree": {
+          "name": "Durata",
+          "description": "Modalità Ospite: durata in ore (valore generale se vuoto)."
+        },
+        "heure_fin": {
+          "name": "Ora di fine",
+          "description": "Modalità Ospite: ora di fine fissa, al posto di una durata."
+        },
+        "chauffages": {
+          "name": "Riscaldamenti",
+          "description": "Modalità Ospite: riscaldamenti interessati (quelli contrassegnati «ospite» se vuoto)."
+        }
+      }
+    },
+    "arreter_invite": {
+      "name": "Interrompi la modalità Ospite",
+      "description": "Termina la modalità Ospite prima della scadenza."
+    },
+    "recalculer": {
+      "name": "Ricalcola",
+      "description": "Ricalcola subito i setpoint di tutti i riscaldamenti."
+    },
+    "annuler_reglage_manuel": {
+      "name": "Annulla una modifica manuale",
+      "description": "Il riscaldamento riprende subito il setpoint della sua pianificazione.",
+      "fields": {
+        "entity_id": {
+          "name": "Riscaldamento",
+          "description": "Termostato interessato."
+        }
+      }
+    },
+    "definir_modele": {
+      "name": "Cambia modello",
+      "description": "Assegna un altro modello a un riscaldamento.",
+      "fields": {
+        "entity_id": {
+          "name": "Riscaldamento",
+          "description": "Termostato interessato."
+        },
+        "modele_id": {
+          "name": "Identificativo del modello",
+          "description": "Vuoto per rimuovere il modello."
+        }
+      }
+    },
+    "importer_configuration": {
+      "name": "Importa la configurazione",
+      "description": "Sostituisce tutta la configurazione (pianificazioni, programmi, modelli, riscaldamenti, impostazioni) con quella fornita in JSON.",
+      "fields": {
+        "configuration": {
+          "name": "Configurazione",
+          "description": "Configurazione completa, nel formato dell'esportazione."
+        }
+      }
+    },
+    "exporter_configuration": {
+      "name": "Esporta la configurazione",
+      "description": "Restituisce la configurazione completa in formato JSON."
+    },
+    "activer_invite": {
+      "name": "Attiva la modalità Ospite",
+      "description": "Modalità Ospite sui riscaldamenti scelti, con il setpoint e la durata voluti. Le condizioni (finestra, Tempo…) continuano ad applicarsi.",
+      "fields": {
+        "chauffages": {
+          "name": "Riscaldamenti",
+          "description": "Riscaldamenti interessati (quelli contrassegnati «ospite» se vuoto)."
+        },
+        "consigne": {
+          "name": "Setpoint",
+          "description": "Setpoint durante questa modalità Ospite (impostazione abituale se vuoto)."
+        },
+        "duree": {
+          "name": "Durata",
+          "description": "Durata in ore (valore generale se vuoto)."
+        },
+        "heure_fin": {
+          "name": "Ora di fine",
+          "description": "Ora di fine fissa, al posto di una durata."
+        }
+      }
+    },
+    "quitter_arret": {
+      "name": "Esci dalla modalità Spento",
+      "description": "Ritorno ad Automatico. Rifiutato se non avviato da un utente identificato (mai da un'automazione)."
+    },
+    "forcer_chauffe": {
+      "name": "Forza il riscaldamento",
+      "description": "Accende subito lo scaldabagno per una durata, senza attendere il surplus solare.",
+      "fields": {
+        "entity_id": {
+          "name": "Scaldabagno",
+          "description": "Interruttore dello scaldabagno (relè della cascata)."
+        },
+        "duree": {
+          "name": "Durata",
+          "description": "In minuti; vuoto = durata proposta nelle impostazioni."
+        }
+      }
+    },
+    "annuler_forcage": {
+      "name": "Interrompi la forzatura",
+      "description": "Lo scaldabagno torna alla cascata solare e alle ore vuote.",
+      "fields": {
+        "entity_id": {
+          "name": "Scaldabagno",
+          "description": "Interruttore dello scaldabagno."
+        }
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ from .coordinateur import Coordinateur
 from .entite import EntiteChauffage
 from .logique.energie import Stock
 from .logique.modeles import Chauffage
+from .logique.textes import n_, tr
 
 
 async def async_setup_entry(
@@ -71,17 +72,17 @@ class CapteurModeEffectif(EntiteChauffage, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     # 0.14.1 : l'heure du planning change chaque minute, la présence à chaque mesure
     _unrecorded_attributes = frozenset({"horloge_planning", "presence", "invite_chauffages"})
-    _attr_options = list(LIBELLES_EFFECTIFS.values())
     _attr_icon = "mdi:home-account"
 
     def __init__(self, coordinateur: Coordinateur) -> None:
         """Prépare l'entité et son nom (nom d'affichage local du chauffage)."""
         super().__init__(coordinateur, "mode_effectif")
+        self._attr_options = [tr(libelle) for libelle in LIBELLES_EFFECTIFS.values()]  # 0.21.0
 
     @property
     def native_value(self) -> str:
         """Valeur affichée par le capteur."""
-        return LIBELLES_EFFECTIFS[self.coordinateur.modes.etat(dt_util.now()).effectif]
+        return tr(LIBELLES_EFFECTIFS[self.coordinateur.modes.etat(dt_util.now()).effectif])
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -264,7 +265,7 @@ class CapteurConsignePrevue(_CapteurDeChauffage):
 
     def __init__(self, coordinateur: Coordinateur, chauffage: Chauffage) -> None:
         """Prépare l'entité et son nom (nom d'affichage local du chauffage)."""
-        super().__init__(coordinateur, chauffage, "consigne", "consigne prévue")
+        super().__init__(coordinateur, chauffage, "consigne", tr("consigne prévue"))
 
     @property
     def native_value(self) -> float | None:
@@ -291,7 +292,7 @@ class CapteurProchaineConsigne(_CapteurDeChauffage):
 
     def __init__(self, coordinateur: Coordinateur, chauffage: Chauffage) -> None:
         """Prépare l'entité et son nom (nom d'affichage local du chauffage)."""
-        super().__init__(coordinateur, chauffage, "prochaine", "prochaine consigne")
+        super().__init__(coordinateur, chauffage, "prochaine", tr("prochaine consigne"))
 
     @property
     def native_value(self) -> float | None:
@@ -408,7 +409,7 @@ class _CapteurStock(EntiteChauffage, SensorEntity):
         """Prépare l'entité du stock."""
         super().__init__(coordinateur, f"stock_{stock.id}_{self._suffixe}")
         self._stock_id = stock.id
-        self._attr_name = f"{stock.nom} {self._libelle}"
+        self._attr_name = f"{stock.nom} {tr(self._libelle)}"
         self._attr_icon = "mdi:barrel" if stock.energie == "fuel" else "mdi:sack"
 
     _libelle = ""
@@ -427,7 +428,7 @@ class _CapteurStock(EntiteChauffage, SensorEntity):
 class CapteurStockRestant(_CapteurStock):
     """Stock restant (kg, L) ; tout le bilan en attributs."""
 
-    _champ, _suffixe, _libelle = "restant", "restant", "restant"
+    _champ, _suffixe, _libelle = "restant", "restant", n_("restant")
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinateur: Coordinateur, stock: Stock) -> None:
@@ -457,7 +458,7 @@ class CapteurStockRestant(_CapteurStock):
 class CapteurStockAutonomie(_CapteurStock):
     """Jours avant que le stock soit vide, à la consommation moyenne."""
 
-    _champ, _suffixe, _libelle = "autonomie_jours", "autonomie", "autonomie"
+    _champ, _suffixe, _libelle = "autonomie_jours", "autonomie", n_("autonomie")
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = "d"
 
@@ -465,7 +466,7 @@ class CapteurStockAutonomie(_CapteurStock):
 class CapteurStockACommander(_CapteurStock):
     """Quantité à commander pour finir la saison (en conditionnements s'il y en a)."""
 
-    _suffixe, _libelle = "a_commander", "à commander"
+    _suffixe, _libelle = "a_commander", n_("à commander")
 
     def __init__(self, coordinateur: Coordinateur, stock: Stock) -> None:
         """Unité : le conditionnement (sacs) ou l'unité du stock."""
@@ -478,7 +479,7 @@ class CapteurStockACommander(_CapteurStock):
 class CapteurStockConsoJour(_CapteurStock):
     """Consommation du jour (remise à zéro à minuit)."""
 
-    _champ, _suffixe, _libelle = "consomme_jour", "consommation_jour", "consommation du jour"
+    _champ, _suffixe, _libelle = "consomme_jour", "consommation_jour", n_("consommation du jour")
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
 
     @property
@@ -496,7 +497,7 @@ class CapteurStockConsoJour(_CapteurStock):
 class CapteurStockCoutSaison(_CapteurStock):
     """Coût de la saison : consommation × prix unitaire."""
 
-    _champ, _suffixe, _libelle = "cout_saison", "cout_saison", "coût de la saison"
+    _champ, _suffixe, _libelle = "cout_saison", "cout_saison", n_("coût de la saison")
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_native_unit_of_measurement = "EUR"
 

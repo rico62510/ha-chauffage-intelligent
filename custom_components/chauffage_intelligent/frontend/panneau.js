@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.20.3";
+const VERSION_PANNEAU = "0.21.0";
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
@@ -37,24 +37,79 @@ function rechargerSiPerime(installee, chargee, permis = true) {
   (window.chauffageIntelligentRecharger || (() => window.location.reload()))();
   return true;
 }
+/**
+ * 0.21.0 : multilingue. Le français est la langue source et le texte français sert de clé :
+ * tr("Arrêt") renvoie la traduction lue dans frontend/langues/<langue>.json
+ * ({"texte français": "traduction"}), ou le texte français s'il manque. Les paramètres
+ * s'écrivent {nom} : tr("Invité : encore {duree}", { duree }). n_() marque un texte traduit plus
+ * tard (tables de libellés) ; traduit() et traduitPaires() renvoient une vue traduite d'une table.
+ * La langue est celle de l'utilisateur dans Home Assistant (anglais si elle n'est pas proposée).
+ * Les catalogues sont chargés une fois par page et partagés par la carte et le panneau.
+ */
+const LANGUES = ["fr", "en", "de", "nl", "es", "it"];
+const TEXTES = (window.__chauffageIntelligentTextes ??= { langue: "fr", locale: "fr-FR", catalogues: {} });
+
+function langueDe(hass) {
+  const brute = String(hass?.locale?.language || hass?.language || "fr");
+  const code = brute.toLowerCase().split(/[-_]/)[0];
+  return { langue: LANGUES.includes(code) ? code : "en", locale: brute };
+}
+
+/** Charge le catalogue de la langue de l'utilisateur ; renvoie true si la langue a changé. */
+async function chargerLangue(hass, version) {
+  const { langue, locale } = langueDe(hass);
+  if (langue !== "fr" && !TEXTES.catalogues[langue]) {
+    TEXTES.catalogues[langue] = fetch(`/chauffage_intelligent_static/langues/${langue}.json?v=${version}`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}));
+  }
+  const catalogue = langue === "fr" ? {} : await TEXTES.catalogues[langue];
+  const change = TEXTES.langue !== langue;
+  Object.assign(TEXTES, { langue, locale, catalogue });
+  return change;
+}
+
+function tr(texte, params) {
+  let s = (TEXTES.langue !== "fr" && TEXTES.catalogue?.[texte]) || texte;
+  if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+  return s;
+}
+const n_ = (texte) => texte;
+const LOCALE = () => TEXTES.locale || "fr-FR";
+
+/** Vue traduite d'une table { clé: "libellé" } (lecture seule). */
+function traduit(table) {
+  return new Proxy(table, { get: (cible, cle) => (typeof cible[cle] === "string" ? tr(cible[cle]) : cible[cle]) });
+}
+
+/** Vue traduite d'une liste de paires [clé, "libellé"] : seul le libellé est traduit. */
+function traduitPaires(liste) {
+  return new Proxy(liste, {
+    get: (cible, cle) => {
+      const v = cible[cle];
+      return Array.isArray(v) && typeof v[1] === "string" ? [v[0], tr(v[1]), ...v.slice(2)] : v;
+    },
+  });
+}
+
 /** Sous-onglets de l'onglet Énergie : [identifiant, libellé]. */
 // Sous-onglets de l'onglet Surplus solaire (0.16.5)
-const SOUS_ONGLETS_SOLAIRE = [
-  ["etat", "En ce moment"],
-  ["source", "Source et réglages"],
-  ["cascade", "Équipements"],
-  ["chauffe_eau", "Chauffe-eau"],
-  ["prevision", "Prévisions"],
-];
+const SOUS_ONGLETS_SOLAIRE = traduitPaires([
+  ["etat", n_("En ce moment")],
+  ["source", n_("Source et réglages")],
+  ["cascade", n_("Équipements")],
+  ["chauffe_eau", n_("Chauffe-eau")],
+  ["prevision", n_("Prévisions")],
+]);
 
-const SOUS_ONGLETS_ENERGIE = [
-  ["synthese", "Synthèse"],
-  ["solaire", "Gains solaires"],
-  ["electrique", "Chauffages électriques"],
-  ["stocks", "Stocks de combustible"],
-  ["prix", "Prix de l'électricité"],
-  ["bilan", "Maison et bilan"],
-];
+const SOUS_ONGLETS_ENERGIE = traduitPaires([
+  ["synthese", n_("Synthèse")],
+  ["solaire", n_("Gains solaires")],
+  ["electrique", n_("Chauffages électriques")],
+  ["stocks", n_("Stocks de combustible")],
+  ["prix", n_("Prix de l'électricité")],
+  ["bilan", n_("Maison et bilan")],
+]);
 
 /** Identifiant d'une pièce d'après son nom (« Couloir Rdc » -> « couloir_rdc »), comme logique/bilan.py. */
 function identifiantPiece(nom) {
@@ -77,25 +132,26 @@ function proposerPieces(zones, anciennes = []) {
   return [...pieces.values()];
 }
 
-const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-const JOURS_COURTS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
-const SAISONS = [["winter", "Hiver"], ["spring", "Printemps"], ["summer", "Été"], ["autumn", "Automne"]];
-const NOMS_SAISONS = Object.fromEntries(SAISONS);
-const MODES_HVAC = [["heat", "Chauffage"], ["cool", "Climatisation"], ["off", "Arrêt"]];
-const ONGLETS = [
-  ["general", "Général"],
-  ["presence", "Présence et modes"],
-  ["plannings", "Plannings"],
-  ["saisons", "Saisons"],
-  ["modeles", "Modèles"],
-  ["ouvertures", "Ouvertures"],
-  ["solaire", "Surplus solaire"],
-  ["chauffages", "Chauffages"],
-  ["energie", "Énergie"],
-  ["analyse", "Analyse"],
-  ["journal", "Journal"],
-  ["a_propos", "À propos"],
-];
+const JOURS = traduit([n_("Lundi"), n_("Mardi"), n_("Mercredi"), n_("Jeudi"), n_("Vendredi"), n_("Samedi"), n_("Dimanche")]);
+const JOURS_COURTS = traduit([n_("Lun"), n_("Mar"), n_("Mer"), n_("Jeu"), n_("Ven"), n_("Sam"), n_("Dim")]);
+const SAISONS_BRUTES = [["winter", n_("Hiver")], ["spring", n_("Printemps")], ["summer", n_("Été")], ["autumn", n_("Automne")]];
+const SAISONS = traduitPaires(SAISONS_BRUTES);
+const NOMS_SAISONS = traduit(Object.fromEntries(SAISONS_BRUTES));
+const MODES_HVAC = traduitPaires([["heat", n_("Chauffage")], ["cool", n_("Climatisation")], ["off", n_("Arrêt")]]);
+const ONGLETS = traduitPaires([
+  ["general", n_("Général")],
+  ["presence", n_("Présence et modes")],
+  ["plannings", n_("Plannings")],
+  ["saisons", n_("Saisons")],
+  ["modeles", n_("Modèles")],
+  ["ouvertures", n_("Ouvertures")],
+  ["solaire", n_("Surplus solaire")],
+  ["chauffages", n_("Chauffages")],
+  ["energie", n_("Énergie")],
+  ["analyse", n_("Analyse")],
+  ["journal", n_("Journal")],
+  ["a_propos", n_("À propos")],
+]);
 
 /**
  * Droits des utilisateurs (0.19.0). Le serveur vérifie chaque commande ; le panneau se
@@ -109,24 +165,24 @@ const ACTIONS_LIBRES = new Set(["onglet", "energie-vue", "solaire-vue", "recharg
 /** Actions immédiates sur un équipement : droit « modes ». */
 const ACTIONS_MODES = new Set(["forcer-relais", "arreter-forcage"]);
 /** Ce que permet chaque profil (affiché dans l'onglet Général). */
-const DESCRIPTION_PROFILS = {
-  lecture: "Voit la carte du tableau de bord, sans rien pouvoir changer ni voir les coûts.",
-  utilisateur: "Lecture + change le mode (Automatique, Présent forcé, Invité, Arrêt), force le chauffe-eau, voit les coûts.",
-  superviseur: "Utilisateur + ouvre ce panneau en lecture seule (analyse, énergie, journal).",
-  gestionnaire: "Superviseur + modifie les plannings, les saisons et les modèles (plages et consignes).",
-  administrateur: "Tout, y compris les réglages et les droits. Les administrateurs de Home Assistant ont toujours ce profil.",
-};
+const DESCRIPTION_PROFILS = traduit({
+  lecture: n_("Voit la carte du tableau de bord, sans rien pouvoir changer ni voir les coûts."),
+  utilisateur: n_("Lecture + change le mode (Automatique, Présent forcé, Invité, Arrêt), force le chauffe-eau, voit les coûts."),
+  superviseur: n_("Utilisateur + ouvre ce panneau en lecture seule (analyse, énergie, journal)."),
+  gestionnaire: n_("Superviseur + modifie les plannings, les saisons et les modèles (plages et consignes)."),
+  administrateur: n_("Tout, y compris les réglages et les droits. Les administrateurs de Home Assistant ont toujours ce profil."),
+});
 
 /** Énergie : stocks de combustible (énergie -> unité, conditionnement par défaut). */
 const ENERGIES_STOCK = {
-  pellets: { nom: "Pellets", unite: "kg", conditionnement: "sac", qte: 15, taux: 1.6 },
-  fuel: { nom: "Fuel", unite: "L", conditionnement: "", qte: 0, taux: 2 },
+  pellets: { nom: n_("Pellets"), unite: "kg", conditionnement: "sac", qte: 15, taux: 1.6 },
+  fuel: { nom: n_("Fuel"), unite: "L", conditionnement: "", qte: 0, taux: 2 },
 };
 
 /** Stock par défaut pour une énergie. */
 function stockDefaut(energie, id) {
   const e = ENERGIES_STOCK[energie];
-  return { id, nom: e.nom, energie, conditionnement: e.conditionnement, conditionnement_qte: e.qte,
+  return { id, nom: tr(e.nom), energie, conditionnement: e.conditionnement, conditionnement_qte: e.qte,
     quantite_depart: 0, date_depart: new Date().toISOString().slice(0, 10), consomme_avant: 0, moyenne_initiale: 0,
     fin_saison: "", seuil_alerte: 0, prix_unitaire: 0, livraisons: [], inventaires: [], consommateurs: [] };
 }
@@ -147,58 +203,58 @@ function consommateurDefaut(entityId, energie, etatActuel = null) {
 }
 
 /** Déclencheurs du fonctionnement d'un consommateur (mode taux horaire). */
-const DECLENCHEURS_CONSO = [
-  ["thermostat", "son thermostat est en chauffe"],
-  ["thermostats", "l'un de plusieurs thermostats est en chauffe (un appareil pour plusieurs zones)"],
-  ["etat", "l'état d'un capteur de l'appareil (ex. « chauffe »), avec un taux par état"],
-  ["entite", "une entité est à « on » (ou au-dessus d'une puissance)"],
-];
+const DECLENCHEURS_CONSO = traduitPaires([
+  ["thermostat", n_("son thermostat est en chauffe")],
+  ["thermostats", n_("l'un de plusieurs thermostats est en chauffe (un appareil pour plusieurs zones)")],
+  ["etat", n_("l'état d'un capteur de l'appareil (ex. « chauffe »), avec un taux par état")],
+  ["entite", n_("une entité est à « on » (ou au-dessus d'une puissance)")],
+]);
 
 /** Auteur de l'intégration (onglet « À propos »). */
 const AUTEUR = "Eric";
 
 /** Synthèse des fonctionnalités (onglet « À propos ») : [domaine, [fonctionnalités]]. */
 const FONCTIONNALITES = [
-  ["Plannings et saisons", [
-    "Plannings hebdomadaires à la minute, plages copiables d'un jour à l'autre",
-    "Programmes saisonniers et modèles (consignes et modes par saison)",
-    "Saison lue sur une entité Home Assistant, heure simulée pour les essais",
+  [n_("Plannings et saisons"), [
+    n_("Plannings hebdomadaires à la minute, plages copiables d'un jour à l'autre"),
+    n_("Programmes saisonniers et modèles (consignes et modes par saison)"),
+    n_("Saison lue sur une entité Home Assistant, heure simulée pour les essais"),
   ]],
-  ["Présence et modes", [
-    "Modes Automatique, Présent forcé (jusqu'à minuit), Invité (durée réglable) et Arrêt verrouillé",
-    "Présence par personnes suivies, rayon et délai d'absence ; anticipation du retour",
-    "Interrupteurs physiques (impulsion ou bascule) pour changer de mode",
+  [n_("Présence et modes"), [
+    n_("Modes Automatique, Présent forcé (jusqu'à minuit), Invité (durée réglable) et Arrêt verrouillé"),
+    n_("Présence par personnes suivies, rayon et délai d'absence ; anticipation du retour"),
+    n_("Interrupteurs physiques (impulsion ou bascule) pour changer de mode"),
   ]],
-  ["Conditions de chauffe", [
-    "Tempo EDF : grille Actif / Coupé par couleur et heures creuses / pleines",
-    "Température extérieure par saison, avec hystérésis et confirmation",
-    "Fenêtres et portes : hors-gel ou arrêt après un délai",
-    "Cycles des poêles (démarrage, arrêt, marches minimales), gel après chute brutale",
+  [n_("Conditions de chauffe"), [
+    n_("Tempo EDF : grille Actif / Coupé par couleur et heures creuses / pleines"),
+    n_("Température extérieure par saison, avec hystérésis et confirmation"),
+    n_("Fenêtres et portes : hors-gel ou arrêt après un délai"),
+    n_("Cycles des poêles (démarrage, arrêt, marches minimales), gel après chute brutale"),
   ]],
-  ["Surplus solaire", [
-    "Cascade d'équipements par ordre de priorité, mesure par injection ou estimation",
-    "Batterie : charge minimale, charge comptée comme surplus ; interrupteur général par équipement",
-    "Fils pilotes : marche seulement au-dessus du hors-gel ou pendant le surplus",
-    "Chauffe-eau électrique ou thermodynamique : durée par jour, rattrapage décalé en heures creuses, indicateur de température d'eau",
+  [n_("Surplus solaire"), [
+    n_("Cascade d'équipements par ordre de priorité, mesure par injection ou estimation"),
+    n_("Batterie : charge minimale, charge comptée comme surplus ; interrupteur général par équipement"),
+    n_("Fils pilotes : marche seulement au-dessus du hors-gel ou pendant le surplus"),
+    n_("Chauffe-eau électrique ou thermodynamique : durée par jour, rattrapage décalé en heures creuses, indicateur de température d'eau"),
   ]],
-  ["Suivi", [
-    "Carte de tableau de bord configurable : sections, frise de la journée, liste",
-    "Journal des décisions, entités de mode et capteurs, raisons affichées pour chaque chauffage",
-    "Configuration entièrement depuis ce panneau, sans YAML",
+  [n_("Suivi"), [
+    n_("Carte de tableau de bord configurable : sections, frise de la journée, liste"),
+    n_("Journal des décisions, entités de mode et capteurs, raisons affichées pour chaque chauffage"),
+    n_("Configuration entièrement depuis ce panneau, sans YAML"),
   ]],
 ];
-const LIBELLES_EFFECTIFS = { arret: "Arrêt", absent: "Absent", present: "Présent" };
+const LIBELLES_EFFECTIFS = traduit({ arret: n_("Arrêt"), absent: n_("Absent"), present: n_("Présent") });
 /** Modes qu'un interrupteur physique peut demander (jamais Arrêt : réservé à un utilisateur identifié). */
-const MODES_INTERRUPTEUR = [["automatique", "Automatique"], ["present_force", "Présent forcé"], ["invite", "Invité"]];
-const COULEURS_TEMPO = [["bleu", "Bleu", "#3E7BFA"], ["blanc", "Blanc", "#E8EAED"], ["rouge", "Rouge", "#E5484D"]];
-const CRITERES = [["aucun", "Pas de condition"], ["inferieur", "Inférieure à"], ["superieur", "Supérieure à"], ["entre", "Entre"]];
+const MODES_INTERRUPTEUR = traduitPaires([["automatique", n_("Automatique")], ["present_force", n_("Présent forcé")], ["invite", n_("Invité")]]);
+const COULEURS_TEMPO = traduitPaires([["bleu", n_("Bleu"), "#3E7BFA"], ["blanc", n_("Blanc"), "#E8EAED"], ["rouge", n_("Rouge"), "#E5484D"]]);
+const CRITERES = traduitPaires([["aucun", n_("Pas de condition")], ["inferieur", n_("Inférieure à")], ["superieur", n_("Supérieure à")], ["entre", n_("Entre")]]);
 
 /** Quand l'actionneur (fil pilote) est mis en marche. */
-const MARCHES_ACTIONNEUR = [
-  ["chauffe", "Quand la consigne dépasse le hors-gel (recommandé)"],
-  ["solaire", "Seulement pendant le surplus solaire"],
-  ["decision", "Dès que le chauffage n'est pas à l'arrêt (même à la consigne hors-gel)"],
-];
+const MARCHES_ACTIONNEUR = traduitPaires([
+  ["chauffe", n_("Quand la consigne dépasse le hors-gel (recommandé)")],
+  ["solaire", n_("Seulement pendant le surplus solaire")],
+  ["decision", n_("Dès que le chauffage n'est pas à l'arrêt (même à la consigne hors-gel)")],
+]);
 
 /** Nombre de choix à partir duquel une liste déroulante reçoit sa zone de recherche intégrée. */
 const SEUIL_RECHERCHE = 8;
@@ -230,9 +286,9 @@ function valeursInterrupteur(hass, entityId) {
  * prix changent. Choisir une offre préremplit ces réglages (toujours modifiables ensuite).
  */
 const OFFRES_TEMPO = {
-  edf_tempo: { nom: "EDF Tempo (tarif réglementé)", hc_debut: "22:00", hc_fin: "06:00", debut_jour: "06:00", prix_auto: true },
+  edf_tempo: { nom: n_("EDF Tempo (tarif réglementé)"), hc_debut: "22:00", hc_fin: "06:00", debut_jour: "06:00", prix_auto: true },
   octopus_octotempo: { nom: "Octopus Energy OctoTempo", hc_debut: "21:00", hc_fin: "07:00", debut_jour: "06:00", prix_auto: false },
-  perso: { nom: "Autre offre (réglages libres)" },
+  perso: { nom: n_("Autre offre (réglages libres)") },
 };
 
 /** Complète les réglages généraux et les chauffages (configuration d'une version antérieure). */
@@ -400,7 +456,7 @@ function couleurPlage(plage) {
 
 /** Texte court d'une plage : « Arrêt » ou « 19,5° ». */
 function textePlage(plage) {
-  return plage.arret ? "Arrêt" : `${String(plage.temperature).replace(".", ",")}°`;
+  return plage.arret ? tr("Arrêt") : `${Number(plage.temperature).toLocaleString(LOCALE())}°`;
 }
 
 /** Identifiant technique à partir d'un nom, rendu unique dans la liste existante. */
@@ -416,10 +472,10 @@ function nouvelId(nom, existants) {
 /** Erreurs d'une journée de plages : tableau d'un message (ou "") par plage. */
 function erreursPlages(plages) {
   return plages.map((p, i) => {
-    if (i === 0) return p.debut === 0 ? "" : "La première plage doit commencer à 00h00.";
+    if (i === 0) return p.debut === 0 ? "" : tr("La première plage doit commencer à 00h00.");
     const precedente = plages[i - 1].debut;
-    if (p.debut === precedente) return "Deux plages ne peuvent pas avoir la même heure.";
-    if (p.debut < precedente) return `Cette heure doit être après ${texteHeure(precedente)}.`;
+    if (p.debut === precedente) return tr("Deux plages ne peuvent pas avoir la même heure.");
+    if (p.debut < precedente) return tr("Cette heure doit être après {heure}.", { heure: texteHeure(precedente) });
     return "";
   });
 }
@@ -567,6 +623,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const avant = this._hass;
     this._hass = hass;
     if (premier) { this._charger(); return; }
+    // 0.21.0 : langue changée dans le profil Home Assistant → nouveau catalogue, nouveau rendu
+    if (this._config && langueDe(hass).locale !== TEXTES.locale) chargerLangue(hass, VERSION_PANNEAU).then(() => this._rendreSiLibre());
     // Une entité de l'intégration a changé (mode, décisions, présence…) : on relit l'état
     // tout de suite (au plus une fois toutes les 0,5 s) au lieu d'attendre les 20 s.
     const lesNotres = (e) => e.startsWith("sensor.chauffage_intelligent_") || e.startsWith("select.chauffage_intelligent_") || e.startsWith("switch.chauffage_intelligent_");
@@ -601,6 +659,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
 
   /** Lit la configuration et l'état depuis Home Assistant. */
   async _charger() {
+    await chargerLangue(this._hass, VERSION_PANNEAU); // 0.21.0 : langue de l'utilisateur
     try {
       const reponse = await this._hass.callWS({ type: "chauffage_intelligent/lire" });
       this._etat = { ...reponse, lu_a: new Date() };
@@ -609,11 +668,11 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       if (BROUILLON && BROUILLON.original === this._original) {
         // Retour sur le panneau : on retrouve les modifications non enregistrées.
         this._config = structuredClone(BROUILLON.config);
-        this._message = { type: "info", texte: "Vos modifications non enregistrées ont été retrouvées." };
+        this._message = { type: "info", texte: tr("Vos modifications non enregistrées ont été retrouvées.") };
       } else {
         // On ne signale une perte que si le brouillon contenait vraiment autre chose.
         if (BROUILLON && JSON.stringify(completerConfiguration(structuredClone(BROUILLON.config))) !== this._original) {
-          this._message = { type: "erreur", texte: "Des modifications non enregistrées ont été abandonnées : la configuration a été changée ailleurs entre-temps." };
+          this._message = { type: "erreur", texte: tr("Des modifications non enregistrées ont été abandonnées : la configuration a été changée ailleurs entre-temps.") };
         }
         BROUILLON = null;
         this._config = structuredClone(reponse.configuration);
@@ -683,9 +742,9 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   _erreursGlobales() {
     const erreurs = [];
     for (const p of this._config.plannings) {
-      if (!p.nom.trim()) erreurs.push("Un planning n'a pas de nom.");
+      if (!p.nom.trim()) erreurs.push(tr("Un planning n'a pas de nom."));
       for (const j of p.jours) {
-        if (erreursPlages(p.plages[j] || []).some(Boolean)) erreurs.push(`${p.nom}, ${JOURS[j]} : plages à corriger.`);
+        if (erreursPlages(p.plages[j] || []).some(Boolean)) erreurs.push(tr("{planning}, {jour} : plages à corriger.", { planning: p.nom, jour: JOURS[j] }));
       }
     }
     return erreurs;
@@ -705,8 +764,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       BROUILLON = null;
       DERNIER_ENREGISTREMENT = new Date();
       this._message = { type: "ok", texte: reponse?.partiel
-        ? "Plannings, saisons et modèles enregistrés et appliqués aux chauffages."
-        : "Configuration enregistrée et appliquée aux chauffages." };
+        ? tr("Plannings, saisons et modèles enregistrés et appliqués aux chauffages.")
+        : tr("Configuration enregistrée et appliquée aux chauffages.") };
       // Si la liste des chauffages a changé, l'intégration se recharge : on attend un peu.
       await new Promise((r) => setTimeout(r, 1500));
       await this._charger();
@@ -827,10 +886,10 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       case "solaire-vue": this._solaireVue = valeur; break;
       case "enregistrer": this._enregistrer(); return;
       case "annuler":
-        if (!confirm("Abandonner toutes les modifications non enregistrées ?")) return;
+        if (!confirm(tr("Abandonner toutes les modifications non enregistrées ?"))) return;
         this._config = JSON.parse(this._original);
         this._selectionsParDefaut();
-        this._message = { type: "info", texte: "Modifications abandonnées." };
+        this._message = { type: "info", texte: tr("Modifications abandonnées.") };
         break;
       case "recharger": this._charger(); return;
       case "ajouter-aux": c.bilan.auxiliaires.push({ entite: "", chauffage: "" }); break;
@@ -839,12 +898,12 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const ids = c.bilan.pieces.map((p) => p.id);
         let n = c.bilan.pieces.length + 1;
         while (ids.includes(`piece_${n}`)) n += 1;
-        c.bilan.pieces.push({ id: `piece_${n}`, nom: `Pièce ${n}`, surface_m2: 0, temperature: "", chauffages: [] });
+        c.bilan.pieces.push({ id: `piece_${n}`, nom: tr("Pièce {n}", { n }), surface_m2: 0, temperature: "", chauffages: [] });
         break;
       }
       case "retirer-piece": c.bilan.pieces.splice(index, 1); break;
       case "proposer-pieces": {
-        if (c.bilan.pieces.length && !confirm("Remplacer les pièces actuelles par celles des zones de Home Assistant ?")) return;
+        if (c.bilan.pieces.length && !confirm(tr("Remplacer les pièces actuelles par celles des zones de Home Assistant ?"))) return;
         c.bilan.pieces = proposerPieces(this._etat?.zones || {}, c.bilan.pieces);
         break;
       }
@@ -863,7 +922,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
             const serie = await this._hass.callWS({ type: "chauffage_intelligent/analyse_evenement", evenement: ev });
             this._analyse.evenement = { ev, serie };
           } catch (e) {
-            this._message = { type: "erreur", texte: `Graphique impossible : ${e?.message || e}` };
+            this._message = { type: "erreur", texte: tr("Graphique impossible : {erreur}", { erreur: e?.message || e }) };
           }
         });
         return;
@@ -878,7 +937,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
               arreter: action === "arreter-forcage", duree: action === "forcer-relais" ? relais?.forcage_min ?? 60 : undefined });
             if (this._etat) this._etat.forcages = r.forcages;
           } catch (e) {
-            this._message = { type: "erreur", texte: `Forçage impossible : ${e?.message || e}` };
+            this._message = { type: "erreur", texte: tr("Forçage impossible : {erreur}", { erreur: e?.message || e }) };
           }
         });
         return;
@@ -896,7 +955,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       case "dupliquer-planning": {
         const p = this._planning();
         const copie = structuredClone(p);
-        copie.nom = `${p.nom} (copie)`;
+        copie.nom = tr("{nom} (copie)", { nom: p.nom });
         copie.id = nouvelId(copie.nom, c.plannings.map((x) => x.id));
         c.plannings.push(copie);
         this._sel.planning = copie.id;
@@ -906,8 +965,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const p = this._planning();
         const utilisateurs = c.programmes.filter((pr) => Object.values(pr.jours).includes(p.id)).map((pr) => pr.nom);
         if (utilisateurs.length) {
-          this._message = { type: "erreur", texte: `« ${p.nom} » est utilisé par : ${utilisateurs.join(", ")}. Retirez-le d'abord de ces programmes.` };
-        } else if (confirm(`Supprimer le planning « ${p.nom} » ?`)) {
+          this._message = { type: "erreur", texte: tr("« {nom} » est utilisé par : {liste}. Retirez-le d'abord de ces programmes.", { nom: p.nom, liste: utilisateurs.join(", ") }) };
+        } else if (confirm(tr("Supprimer le planning « {nom} » ?", { nom: p.nom }))) {
           c.plannings = c.plannings.filter((x) => x.id !== p.id);
           this._selectionsParDefaut();
         }
@@ -939,7 +998,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       case "copier-jour": {
         const p = this._planning();
         for (const j of p.jours) if (j !== this._sel.jour) p.plages[j] = structuredClone(p.plages[this._sel.jour]);
-        this._message = { type: "ok", texte: `Plages de ${JOURS[this._sel.jour]} copiées vers les autres jours du planning.` };
+        this._message = { type: "ok", texte: tr("Plages de {jour} copiées vers les autres jours du planning.", { jour: JOURS[this._sel.jour] }) };
         break;
       }
 
@@ -953,7 +1012,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       }
       case "dupliquer-programme": {
         const copie = structuredClone(this._programme());
-        copie.nom = `${copie.nom} (copie)`;
+        copie.nom = tr("{nom} (copie)", { nom: copie.nom });
         copie.id = nouvelId(copie.nom, c.programmes.map((x) => x.id));
         c.programmes.push(copie);
         this._sel.programme = copie.id;
@@ -963,8 +1022,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const p = this._programme();
         const utilisateurs = c.modeles.filter((m) => Object.values(m.programmes).includes(p.id)).map((m) => m.nom);
         if (utilisateurs.length) {
-          this._message = { type: "erreur", texte: `« ${p.nom} » est utilisé par les modèles : ${utilisateurs.join(", ")}.` };
-        } else if (confirm(`Supprimer le programme « ${p.nom} » ?`)) {
+          this._message = { type: "erreur", texte: tr("« {nom} » est utilisé par les modèles : {liste}.", { nom: p.nom, liste: utilisateurs.join(", ") }) };
+        } else if (confirm(tr("Supprimer le programme « {nom} » ?", { nom: p.nom }))) {
           c.programmes = c.programmes.filter((x) => x.id !== p.id);
           this._selectionsParDefaut();
         }
@@ -975,13 +1034,13 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       case "choisir-modele": this._sel.modele = valeur; break;
       case "nouveau-modele": {
         const id = nouvelId("modele", c.modeles.map((m) => m.id));
-        c.modeles.push({ id, nom: "Nouveau modèle", programmes: {}, modes_hvac: { winter: "heat", spring: "heat", autumn: "heat", summer: "off" } });
+        c.modeles.push({ id, nom: tr("Nouveau modèle"), programmes: {}, modes_hvac: { winter: "heat", spring: "heat", autumn: "heat", summer: "off" } });
         this._sel.modele = id;
         break;
       }
       case "dupliquer-modele": {
         const copie = structuredClone(this._modele());
-        copie.nom = `${copie.nom} (copie)`;
+        copie.nom = tr("{nom} (copie)", { nom: copie.nom });
         copie.id = nouvelId(copie.nom, c.modeles.map((x) => x.id));
         c.modeles.push(copie);
         this._sel.modele = copie.id;
@@ -991,8 +1050,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const m = this._modele();
         const utilisateurs = c.chauffages.filter((ch) => ch.modele_id === m.id).map((ch) => this._nomChauffage(ch));
         if (utilisateurs.length) {
-          this._message = { type: "erreur", texte: `« ${m.nom} » est affecté à : ${utilisateurs.join(", ")}.` };
-        } else if (confirm(`Supprimer le modèle « ${m.nom} » ?`)) {
+          this._message = { type: "erreur", texte: tr("« {nom} » est affecté à : {liste}.", { nom: m.nom, liste: utilisateurs.join(", ") }) };
+        } else if (confirm(tr("Supprimer le modèle « {nom} » ?", { nom: m.nom }))) {
           c.modeles = c.modeles.filter((x) => x.id !== m.id);
           this._selectionsParDefaut();
         }
@@ -1022,8 +1081,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         // Première valeur connue de l'interrupteur pas encore utilisée ; à défaut, saisie libre.
         let cle = valeursInterrupteur(this._hass, inter.entity_id).find((v) => !(v in inter.actions));
         if (!cle) {
-          cle = "valeur à saisir";
-          for (let n = 2; cle in inter.actions; n += 1) cle = `valeur à saisir ${n}`;
+          cle = tr("valeur à saisir");
+          for (let n = 2; cle in inter.actions; n += 1) cle = tr("valeur à saisir {n}", { n });
         }
         inter.actions[cle] = "present_force";
         break;
@@ -1069,7 +1128,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         break;
       }
       case "supprimer-stock":
-        if (confirm("Supprimer ce stock et son suivi ?")) c.stocks = c.stocks.filter((x) => x.id !== valeur);
+        if (confirm(tr("Supprimer ce stock et son suivi ?"))) c.stocks = c.stocks.filter((x) => x.id !== valeur);
         break;
       case "ajouter-livraison":
         c.stocks.find((x) => x.id === valeur).livraisons.push({ date: new Date().toISOString().slice(0, 10), quantite: 0, prix_total: 0 });
@@ -1098,7 +1157,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       case "ajouter-etat-conso": {
         const [id, i] = valeur.split("|");
         const conso = c.stocks.find((x) => x.id === id).consommateurs[Number(i)];
-        conso.etats = { ...(conso.etats || {}), [`état ${Object.keys(conso.etats || {}).length + 1}`]: 0 };
+        conso.etats = { ...(conso.etats || {}), [tr("état {n}", { n: Object.keys(conso.etats || {}).length + 1 })]: 0 };
         break;
       }
       case "retirer-etat-conso": {
@@ -1128,7 +1187,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       }
       case "retirer-chauffage": {
         const ch = this._chauffage();
-        if (confirm(`Retirer « ${this._nomChauffage(ch)} » de la gestion ? Le thermostat ne sera plus piloté.`)) {
+        if (confirm(tr("Retirer « {nom} » de la gestion ? Le thermostat ne sera plus piloté.", { nom: this._nomChauffage(ch) }))) {
           c.chauffages = c.chauffages.filter((x) => x.entity_id !== ch.entity_id);
           this._selectionsParDefaut();
         }
@@ -1509,20 +1568,20 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     let contenu;
     if (this._erreurChargement && /Droit insuffisant/.test(this._erreurChargement)) {
       // 0.19.0 : panneau visible (un autre utilisateur y a droit) mais pas pour ce profil
-      contenu = `<div class="carte"><h2>Accès non autorisé</h2><p class="aide">${esc(this._erreurChargement)}</p></div>`;
+      contenu = `<div class="carte"><h2>${tr("Accès non autorisé")}</h2><p class="aide">${esc(this._erreurChargement)}</p></div>`;
     } else if (this._erreurChargement) {
-      contenu = `<div class="carte"><h2>Chargement impossible</h2><p class="aide">${esc(this._erreurChargement)}</p>
-        <p class="aide">Vérifiez que l'intégration « Chauffage intelligent » est bien ajoutée dans Paramètres → Appareils et services.</p>
-        <button data-action="recharger">Réessayer</button></div>`;
+      contenu = `<div class="carte"><h2>${tr("Chargement impossible")}</h2><p class="aide">${esc(this._erreurChargement)}</p>
+        <p class="aide">${tr("Vérifiez que l'intégration « Chauffage intelligent » est bien ajoutée dans Paramètres → Appareils et services.")}</p>
+        <button data-action="recharger">${tr("Réessayer")}</button></div>`;
     } else if (!this._config) {
-      contenu = `<p class="aide">Chargement…</p>`;
+      contenu = `<p class="aide">${tr("Chargement…")}</p>`;
     } else {
       contenu = this._rendreOnglet();
     }
     // Panneau en cache : le navigateur garde l'ancien code tant que la page n'est pas rechargée.
     const perime = this._versionInstallee && this._versionInstallee !== VERSION_PANNEAU
-      ? `<div class="carte alerte"><strong>Une nouvelle version (${esc(this._versionInstallee)}) est installée</strong>, mais votre navigateur affiche encore la ${VERSION_PANNEAU}.
-          ${this._modifie ? "Enregistrez vos modifications, puis rechargez la page (Ctrl+F5)." : "Rechargez complètement la page (Ctrl+F5) avant de modifier quoi que ce soit."}</div>` : "";
+      ? `<div class="carte alerte">${tr("<strong>Une nouvelle version ({installee}) est installée</strong>, mais votre navigateur affiche encore la {chargee}.", { installee: esc(this._versionInstallee), chargee: VERSION_PANNEAU })}
+          ${this._modifie ? tr("Enregistrez vos modifications, puis rechargez la page (Ctrl+F5).") : tr("Rechargez complètement la page (Ctrl+F5) avant de modifier quoi que ce soit.")}</div>` : "";
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
       <div class="page">${this._rendreEntete()}${perime}${contenu}</div>${this._rendreBarreEnregistrement()}`;
     this._verrouiller();
@@ -1555,7 +1614,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         <button type="button" class="liste-effacer" hidden>✕</button>
         <div class="liste-panneau" hidden>
           <div class="liste-zone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input type="search" placeholder="Rechercher…" autocomplete="off"></div>
+            <input type="search" placeholder="${tr("Rechercher…")}" autocomplete="off"></div>
           <ul role="listbox"></ul>
         </div>`;
       liste.after(boite);
@@ -1563,15 +1622,15 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       const panneau = boite.querySelector(".liste-panneau");
       const zone = boite.querySelector("input");
       const ul = boite.querySelector("ul");
-      zone.setAttribute("aria-label", `Rechercher : ${libelle}`);
+      zone.setAttribute("aria-label", tr("Rechercher : {libelle}", { libelle }));
       ul.setAttribute("aria-label", libelle);
       bouton.disabled = liste.disabled;
       let actif = 0;
       // Effacer le choix (retour à « — Aucun — ») quand la liste accepte une valeur vide.
       const effacer = boite.querySelector(".liste-effacer");
       const videPermis = [...liste.options].some((o) => o.value === "");
-      effacer.setAttribute("aria-label", `Effacer : ${libelle}`);
-      effacer.title = "Effacer le choix";
+      effacer.setAttribute("aria-label", tr("Effacer : {libelle}", { libelle }));
+      effacer.title = tr("Effacer le choix");
       effacer.addEventListener("click", () => choisir(""));
       const majBouton = () => {
         effacer.hidden = !(videPermis && liste.value !== "" && !liste.disabled);
@@ -1591,7 +1650,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         ul.innerHTML = options.length
           ? options.map((o) => `<li role="option" data-valeur="${esc(o.value)}" aria-selected="${o.selected}" class="${o.selected ? "choisie" : ""}">${esc(o.textContent)}${
               o.value && !o.textContent.includes(o.value) ? `<small>${esc(o.value)}</small>` : ""}</li>`).join("")
-          : `<li class="aucun" aria-disabled="true">Aucun résultat</li>`;
+          : `<li class="aucun" aria-disabled="true">${tr("Aucun résultat")}</li>`;
         actif = Math.max(0, options.findIndex((o) => o.selected && texte === ""));
         marquer();
       };
@@ -1644,11 +1703,11 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     if (!this._config || !this._modifie) return "";
     const erreurs = this._erreursGlobales();
     return `<div class="barre-enregistrement" role="status">
-      <div><strong>Modifications non enregistrées</strong>
-        <span>${erreurs.length ? "Corrigez les erreurs signalées pour pouvoir enregistrer." : "Rien n'est appliqué aux chauffages tant que vous n'avez pas cliqué sur « Enregistrer »."}</span></div>
+      <div><strong>${tr("Modifications non enregistrées")}</strong>
+        <span>${erreurs.length ? tr("Corrigez les erreurs signalées pour pouvoir enregistrer.") : tr("Rien n'est appliqué aux chauffages tant que vous n'avez pas cliqué sur « Enregistrer ».")}</span></div>
       <div class="actions">
-        <button data-action="annuler">Annuler les modifications</button>
-        <button class="principal ${this._enCours ? "occupe" : ""}" data-action="enregistrer" aria-busy="${this._enCours}" ${erreurs.length || this._enCours ? "disabled" : ""}>${this._enCours ? `<span class="roue" aria-hidden="true"></span>Enregistrement…` : "Enregistrer"}</button>
+        <button data-action="annuler">${tr("Annuler les modifications")}</button>
+        <button class="principal ${this._enCours ? "occupe" : ""}" data-action="enregistrer" aria-busy="${this._enCours}" ${erreurs.length || this._enCours ? "disabled" : ""}>${this._enCours ? `<span class="roue" aria-hidden="true"></span>${tr("Enregistrement…")}` : tr("Enregistrer")}</button>
       </div></div>`;
   }
 
@@ -1657,18 +1716,18 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const d = this._droits;
     if (!this._etat || d.reglages) return "";
     const texte = d.plannings
-      ? `Profil « ${d.nom} » : vous pouvez modifier les onglets Plannings, Saisons et Modèles. Les autres onglets sont en lecture seule.`
-      : `Profil « ${d.nom} » : lecture seule. Vous pouvez consulter la configuration, l'analyse et le journal, sans les modifier.`;
+      ? tr("Profil « {nom} » : vous pouvez modifier les onglets Plannings, Saisons et Modèles. Les autres onglets sont en lecture seule.", { nom: tr(d.nom) })
+      : tr("Profil « {nom} » : lecture seule. Vous pouvez consulter la configuration, l'analyse et le journal, sans les modifier.", { nom: tr(d.nom) });
     return `<div class="message info bandeau-droits">${esc(texte)}</div>`;
   }
 
   /** Indicateur d'état de l'enregistrement, affiché dans l'en-tête. */
   _rendreIndicateur() {
     if (!this._config) return "";
-    if (this._modifie) return `<span class="indicateur attente">● Non enregistré</span>`;
+    if (this._modifie) return `<span class="indicateur attente">${tr("● Non enregistré")}</span>`;
     const heure = DERNIER_ENREGISTREMENT
-      ? ` à ${DERNIER_ENREGISTREMENT.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h")}` : "";
-    return `<span class="indicateur ok">✓ Tout est enregistré${heure}</span>`;
+      ? ` à ${DERNIER_ENREGISTREMENT.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" }).replace(":", "h")}` : "";
+    return `<span class="indicateur ok">✓ ${tr("Tout est enregistré")}${heure}</span>`;
   }
 
   /** En-tête : titre, état, onglets et boutons d'enregistrement. */
@@ -1677,7 +1736,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const resume = etat ? [
       NOMS_SAISONS[etat.saison] || "Saison inconnue",
       etat.tempo?.couleur ? `Tempo ${etat.tempo.couleur}${etat.tempo.heures_creuses == null ? "" : etat.tempo.heures_creuses ? " · HC" : " · HP"}` : null,
-      `${LIBELLES_EFFECTIFS[etat.modes.effectif] || ""}${etat.modes.demande === "automatique" ? " (auto)" : etat.modes.demande === "present_force" ? " (forcé)" : etat.modes.demande === "invite" ? " (invité)" : ""}`,
+      `${LIBELLES_EFFECTIFS[etat.modes.effectif] || ""}${etat.modes.demande === "automatique" ? ` (${tr("auto")})` : etat.modes.demande === "present_force" ? ` (${tr("forcé")})` : etat.modes.demande === "invite" ? ` (${tr("invité")})` : ""}`,
     ].filter(Boolean).map(esc).join(" · ") : "";
     const erreurs = this._config ? this._erreursGlobales() : [];
     const message = this._message
@@ -1685,11 +1744,11 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const aCompleter = this._config ? this._nombreACompleter() : 0;
     const onglets = ONGLETS.map(([id, libelle, lot]) =>
       `<button class="onglet ${this._onglet === id ? "actif" : ""}" data-action="onglet" data-valeur="${id}">${esc(libelle)}${lot ? ` <small>${lot}</small>` : ""}${
-        id === "chauffages" && aCompleter ? ` <span class="pastille-alerte" title="Chauffages à compléter">${aCompleter}</span>` : ""}</button>`).join("");
+        id === "chauffages" && aCompleter ? ` <span class="pastille-alerte" title="${tr("Chauffages à compléter")}">${aCompleter}</span>` : ""}</button>`).join("");
     return `<header>
         <div class="logo" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/></svg></div>
-        <div class="titre"><h1>Chauffage intelligent</h1><p class="aide">${resume}</p></div>
-        <nav aria-label="Onglets de configuration">${onglets}</nav>
+        <div class="titre"><h1>${tr("Chauffage intelligent")}</h1><p class="aide">${resume}</p></div>
+        <nav aria-label="${tr("Onglets de configuration")}">${onglets}</nav>
         <div class="actions">${this._rendreIndicateur()}</div>
       </header>
       ${this._rendreBandeauDroits()}
@@ -1744,84 +1803,78 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         <input type="number" step="0.5" value="${r.consigne_absence[s] ?? ""}" data-champ="reglage" data-cle="consigne_absence" data-saison="${s}"> °C</label>`).join("");
     return `<div class="grille2">
       <section class="carte">
-        <h2>Sources</h2>
-        <label class="champ col"><span>Capteur de saison</span>
+        <h2>${tr("Sources")}</h2>
+        <label class="champ col"><span>${tr("Capteur de saison")}</span>
           <select data-champ="reglage" data-cle="entite_saison">${capteurs.map((e) => `<option ${e === r.entite_saison ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>
-        <p class="aide">Sa valeur (spring / summer / autumn / winter, ou printemps / été / automne / hiver) choisit le programme saisonnier de chaque modèle.
+        <p class="aide">${tr("Sa valeur (spring / summer / autumn / winter, ou printemps / été / automne / hiver) choisit le programme saisonnier de chaque modèle.")}
           ${this._etat ? (this._etat.saison
-            ? `Lue en ce moment : <strong>${esc(NOMS_SAISONS[this._etat.saison] || this._etat.saison)}</strong>.`
-            : `<strong class="avertissement">Saison non reconnue (valeur lue : « ${esc(this._etat.saison_brute ?? "aucune")} ») : tous les chauffages sont à l'arrêt.</strong>`) : ""}</p>
-        <h2>Banc d'essai</h2>
-        ${this._selectEntite("entite_heure_simulee", "Heure simulée des plannings", (e) => e.startsWith("input_datetime.") && this._hass.states[e].attributes.has_date && this._hass.states[e].attributes.has_time)}
-        <p class="aide">Pour les essais seulement : les plannings partent de l'heure de cet input_datetime (date et heure), puis avancent au rythme réel.
-          Les délais (absence, cycles, ouvertures, cascade) restent en temps réel. Laisser « Aucune » en production.
-          ${this._etat?.horloge ? `Heure des plannings en ce moment : <strong>${esc(new Date(this._etat.horloge).toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" }))}</strong>.` : ""}</p>
+            ? tr("Lue en ce moment : <strong>{saison}</strong>.", { saison: esc(NOMS_SAISONS[this._etat.saison] || this._etat.saison) })
+            : `<strong class="avertissement">${tr("Saison non reconnue (valeur lue : « {valeur} ») : tous les chauffages sont à l'arrêt.", { valeur: esc(this._etat.saison_brute ?? tr("aucune")) })}</strong>`) : ""}</p>
+        <h2>${tr("Banc d'essai")}</h2>
+        ${this._selectEntite("entite_heure_simulee", tr("Heure simulée des plannings"), (e) => e.startsWith("input_datetime.") && this._hass.states[e].attributes.has_date && this._hass.states[e].attributes.has_time)}
+        <p class="aide">${tr("Pour les essais seulement : les plannings partent de l'heure de cet input_datetime (date et heure), puis avancent au rythme réel. Les délais (absence, cycles, ouvertures, cascade) restent en temps réel. Laisser « Aucune » en production.")}
+          ${this._etat?.horloge ? tr("Heure des plannings en ce moment : <strong>{heure}</strong>.", { heure: esc(new Date(this._etat.horloge).toLocaleString(LOCALE(), { weekday: "long", hour: "2-digit", minute: "2-digit" })) }) : ""}</p>
         <h2>Tempo</h2>
-        <label class="champ"><span>Source</span><select data-champ="reglage-tempo" data-cle="source">
-          <option value="capteurs" ${r.tempo.source === "capteurs" ? "selected" : ""}>Capteurs Home Assistant (intégration RTE Tempo ou autre)</option>
-          <option value="api" ${r.tempo.source === "api" ? "selected" : ""}>Service en ligne intégré (api-couleur-tempo.fr, sans autre intégration)</option>
+        <label class="champ"><span>${tr("Source")}</span><select data-champ="reglage-tempo" data-cle="source">
+          <option value="capteurs" ${r.tempo.source === "capteurs" ? "selected" : ""}>${tr("Capteurs Home Assistant (intégration RTE Tempo ou autre)")}</option>
+          <option value="api" ${r.tempo.source === "api" ? "selected" : ""}>${tr("Service en ligne intégré (api-couleur-tempo.fr, sans autre intégration)")}</option>
         </select></label>
         ${r.tempo.source === "api" ? `
-        <label class="champ"><span>Offre</span><select data-champ="reglage-tempo" data-cle="offre">
-          ${Object.entries(OFFRES_TEMPO).map(([k, o]) => `<option value="${k}" ${r.tempo.offre === k ? "selected" : ""}>${esc(o.nom)}</option>`).join("")}
+        <label class="champ"><span>${tr("Offre")}</span><select data-champ="reglage-tempo" data-cle="offre">
+          ${Object.entries(OFFRES_TEMPO).map(([k, o]) => `<option value="${k}" ${r.tempo.offre === k ? "selected" : ""}>${esc(tr(o.nom))}</option>`).join("")}
         </select></label>
-        <p class="aide">Les jours bleus, blancs et rouges sont ceux de RTE pour toutes les offres ; l'offre préremplit les heures creuses
-          et le choix des prix. Vérifiez-les sur votre contrat : elles restent modifiables. Pour une offre autre qu'EDF, saisissez vos prix
-          dans la grille Tempo de l'onglet Énergie.</p>
-        <label class="champ"><span>Adresse du service</span><input type="url" value="${esc(r.tempo.url)}" data-champ="reglage-tempo" data-cle="url" style="min-width:320px"></label>
+        <p class="aide">${tr("Les jours bleus, blancs et rouges sont ceux de RTE pour toutes les offres ; l'offre préremplit les heures creuses et le choix des prix. Vérifiez-les sur votre contrat : elles restent modifiables. Pour une offre autre qu'EDF, saisissez vos prix dans la grille Tempo de l'onglet Énergie.")}</p>
+        <label class="champ"><span>${tr("Adresse du service")}</span><input type="url" value="${esc(r.tempo.url)}" data-champ="reglage-tempo" data-cle="url" style="min-width:320px"></label>
         <div class="ligne-champs">
-          <label class="champ"><span>Heures creuses de</span><input type="time" value="${esc(r.tempo.hc_debut)}" data-champ="reglage-tempo" data-cle="hc_debut"></label>
-          <label class="champ"><span>à</span><input type="time" value="${esc(r.tempo.hc_fin)}" data-champ="reglage-tempo" data-cle="hc_fin"></label>
-          <label class="champ"><span>Début du jour Tempo</span><input type="time" value="${esc(r.tempo.debut_jour)}" data-champ="reglage-tempo" data-cle="debut_jour"></label>
-          <label class="champ"><span>Couleur du lendemain attendue à</span><input type="time" value="${esc(r.tempo.heure_publication)}" data-champ="reglage-tempo" data-cle="heure_publication"></label>
+          <label class="champ"><span>${tr("Heures creuses de")}</span><input type="time" value="${esc(r.tempo.hc_debut)}" data-champ="reglage-tempo" data-cle="hc_debut"></label>
+          <label class="champ"><span>${tr("à")}</span><input type="time" value="${esc(r.tempo.hc_fin)}" data-champ="reglage-tempo" data-cle="hc_fin"></label>
+          <label class="champ"><span>${tr("Début du jour Tempo")}</span><input type="time" value="${esc(r.tempo.debut_jour)}" data-champ="reglage-tempo" data-cle="debut_jour"></label>
+          <label class="champ"><span>${tr("Couleur du lendemain attendue à")}</span><input type="time" value="${esc(r.tempo.heure_publication)}" data-champ="reglage-tempo" data-cle="heure_publication"></label>
         </div>
         <div class="ligne-champs">
-          <label class="champ"><span>Relecture toutes les</span><input type="number" min="15" step="5" value="${r.tempo.intervalle_min}" data-champ="reglage-tempo" data-cle="intervalle_min"> min</label>
-          <label class="champ"><span>Après une erreur, nouvel essai toutes les</span><input type="number" min="1" step="1" value="${r.tempo.reessai_min}" data-champ="reglage-tempo" data-cle="reessai_min"> min</label>
+          <label class="champ"><span>${tr("Relecture toutes les")}</span><input type="number" min="15" step="5" value="${r.tempo.intervalle_min}" data-champ="reglage-tempo" data-cle="intervalle_min"> min</label>
+          <label class="champ"><span>${tr("Après une erreur, nouvel essai toutes les")}</span><input type="number" min="1" step="1" value="${r.tempo.reessai_min}" data-champ="reglage-tempo" data-cle="reessai_min"> min</label>
         </div>
         <label class="champ"><input type="checkbox" ${r.tempo.prix_auto ? "checked" : ""} data-champ="reglage-tempo" data-cle="prix_auto">
-          <span>Prendre les tarifs Tempo du service (tarif réglementé EDF ; sinon la grille saisie dans Énergie)</span></label>
-        <p class="aide">Le jour Tempo va de 6 h au lendemain 6 h (couleur RTE), même si les heures creuses de l'offre finissent plus tard. Les couleurs sont gardées en mémoire :
-          une coupure d'Internet ne change rien tant que la couleur du jour est connue (elle l'est dès la veille vers 11 h).
-          L'intégration crée ses propres capteurs Tempo (couleur du jour et du lendemain, heures creuses, prix du kWh, jours restants,
-          source en défaut) : l'intégration RTE Tempo n'est plus nécessaire.</p>` : `
-        ${this._selectEntite("entite_tempo_couleur", "Couleur du jour", (e) => e.startsWith("sensor."))}
-        ${this._selectEntite("entite_tempo_hc", "Heures creuses (on = HC)", (e) => e.startsWith("binary_sensor.") || e.startsWith("input_boolean."))}`}
-        <p class="aide">Lu en ce moment : <strong>${esc(this._texteTempo())}</strong>. La grille de chaque chauffage se règle dans l'onglet Chauffages.</p>
+          <span>${tr("Prendre les tarifs Tempo du service (tarif réglementé EDF ; sinon la grille saisie dans Énergie)")}</span></label>
+        <p class="aide">${tr("Le jour Tempo va de 6 h au lendemain 6 h (couleur RTE), même si les heures creuses de l'offre finissent plus tard. Les couleurs sont gardées en mémoire : une coupure d'Internet ne change rien tant que la couleur du jour est connue (elle l'est dès la veille vers 11 h). L'intégration crée ses propres capteurs Tempo (couleur du jour et du lendemain, heures creuses, prix du kWh, jours restants, source en défaut) : l'intégration RTE Tempo n'est plus nécessaire.")}</p>` : `
+        ${this._selectEntite("entite_tempo_couleur", tr("Couleur du jour"), (e) => e.startsWith("sensor."))}
+        ${this._selectEntite("entite_tempo_hc", tr("Heures creuses (on = HC)"), (e) => e.startsWith("binary_sensor.") || e.startsWith("input_boolean."))}`}
+        <p class="aide">${tr("Lu en ce moment :")} <strong>${esc(this._texteTempo())}</strong>${tr(". La grille de chaque chauffage se règle dans l'onglet Chauffages.")}</p>
         ${this._etat?.tempo?.alerte ? `<p class="aide"><strong class="avertissement">${esc(this._etat.tempo.alerte)}</strong></p>` : ""}
         <label class="champ"><input type="checkbox" ${r.ignorer_tempo ? "checked" : ""} data-champ="reglage" data-cle="ignorer_tempo">
-          <span>Ignorer Tempo (toutes les grilles sont considérées comme vraies)</span></label>
+          <span>${tr("Ignorer Tempo (toutes les grilles sont considérées comme vraies)")}</span></label>
         <label class="champ"><input type="checkbox" ${r.tempo_indisponible_vrai ? "checked" : ""} data-champ="reglage" data-cle="tempo_indisponible_vrai">
-          <span>Si Tempo est indisponible : laisser chauffer (réglage par défaut ; chaque chauffage peut avoir le sien dans l'onglet Chauffages)</span></label>
-        <h2>Température extérieure</h2>
-        ${this._selectEntite("entite_temp_ext", "Capteur", (e) => e.startsWith("sensor.") && this._hass.states[e].attributes.device_class === "temperature")}
-        <p class="aide">Lu en ce moment : <strong>${this._etat?.temperature_exterieure ?? "—"} °C</strong>.</p>
-        <label class="champ"><span>Hystérésis</span><input type="number" step="0.1" min="0" value="${r.temp_ext_hysteresis}" data-champ="reglage" data-cle="temp_ext_hysteresis"> °C</label>
-        <label class="champ"><span>Confirmation</span><input type="number" step="1" min="0" value="${r.temp_ext_delai_min}" data-champ="reglage" data-cle="temp_ext_delai_min"> min</label>
-        <p class="aide">Une condition ne change qu'après avoir dépassé le seuil de l'hystérésis pendant toute la durée de confirmation.</p>
+          <span>${tr("Si Tempo est indisponible : laisser chauffer (réglage par défaut ; chaque chauffage peut avoir le sien dans l'onglet Chauffages)")}</span></label>
+        <h2>${tr("Température extérieure")}</h2>
+        ${this._selectEntite("entite_temp_ext", tr("Capteur"), (e) => e.startsWith("sensor.") && this._hass.states[e].attributes.device_class === "temperature")}
+        <p class="aide">${tr("Lu en ce moment :")} <strong>${this._etat?.temperature_exterieure ?? "—"} °C</strong>.</p>
+        <label class="champ"><span>${tr("Hystérésis")}</span><input type="number" step="0.1" min="0" value="${r.temp_ext_hysteresis}" data-champ="reglage" data-cle="temp_ext_hysteresis"> °C</label>
+        <label class="champ"><span>${tr("Confirmation")}</span><input type="number" step="1" min="0" value="${r.temp_ext_delai_min}" data-champ="reglage" data-cle="temp_ext_delai_min"> min</label>
+        <p class="aide">${tr("Une condition ne change qu'après avoir dépassé le seuil de l'hystérésis pendant toute la durée de confirmation.")}</p>
         <label class="champ"><input type="checkbox" ${r.temp_ext_indisponible_vrai ? "checked" : ""} data-champ="reglage" data-cle="temp_ext_indisponible_vrai">
-          <span>Si le capteur est indisponible : laisser chauffer</span></label>
-        <h2>Chute brutale de température</h2>
-        <label class="champ"><span>Chute de</span><input type="number" step="0.1" min="0" value="${r.chute_seuil}" data-champ="reglage" data-cle="chute_seuil"> °C en 5 min</label>
-        <label class="champ"><span>Attente</span><input type="number" step="1" min="0" value="${r.chute_gel_min}" data-champ="reglage" data-cle="chute_gel_min"> min</label>
-        <p class="aide">Après une chute brutale (porte ouverte…), aucune nouvelle commande n'est envoyée à ce chauffage pendant l'attente. 0 °C : désactivé.</p>
-        <h2>Consignes</h2>
-        <label class="champ"><span>Pas de consigne</span>
+          <span>${tr("Si le capteur est indisponible : laisser chauffer")}</span></label>
+        <h2>${tr("Chute brutale de température")}</h2>
+        <label class="champ"><span>${tr("Chute de")}</span><input type="number" step="0.1" min="0" value="${r.chute_seuil}" data-champ="reglage" data-cle="chute_seuil"> ${tr("°C en 5 min")}</label>
+        <label class="champ"><span>${tr("Attente")}</span><input type="number" step="1" min="0" value="${r.chute_gel_min}" data-champ="reglage" data-cle="chute_gel_min"> min</label>
+        <p class="aide">${tr("Après une chute brutale (porte ouverte…), aucune nouvelle commande n'est envoyée à ce chauffage pendant l'attente. 0 °C : désactivé.")}</p>
+        <h2>${tr("Consignes")}</h2>
+        <label class="champ"><span>${tr("Pas de consigne")}</span>
           <select data-champ="reglage" data-cle="pas_consigne">${[0.5, 1].map((p) => `<option value="${p}" ${r.pas_consigne === p ? "selected" : ""}>${String(p).replace(".", ",")} °C</option>`).join("")}</select></label>
-        <p class="aide">Utilisé quand un thermostat ne déclare pas son propre pas ; sinon la consigne est arrondie à son pas.</p>
+        <p class="aide">${tr("Utilisé quand un thermostat ne déclare pas son propre pas ; sinon la consigne est arrondie à son pas.")}</p>
         <label class="champ"><input type="checkbox" ${r.reimposer_arret ? "checked" : ""} data-champ="reglage" data-cle="reimposer_arret">
-          <span>Mode Arrêt : rééteindre un thermostat rallumé à la main</span></label>
-        <label class="champ"><span>Retour de l'appareil ignoré pendant</span><input type="number" step="10" min="0" max="900" value="${r.delai_echo_s}" data-champ="reglage" data-cle="delai_echo_s"> s</label>
-        <p class="aide">Certaines climatisations (pilotées par le cloud) renvoient leur état quelques secondes après une commande : ce retour n'est pas pris pour un réglage manuel pendant ce délai après chaque commande de l'intégration. Un réglage manuel est gardé jusqu'à la plage suivante, ou jusqu'au changement de période Tempo pour un chauffage soumis à Tempo. 0 = désactivé.</p>
+          <span>${tr("Mode Arrêt : rééteindre un thermostat rallumé à la main")}</span></label>
+        <label class="champ"><span>${tr("Retour de l'appareil ignoré pendant")}</span><input type="number" step="10" min="0" max="900" value="${r.delai_echo_s}" data-champ="reglage" data-cle="delai_echo_s"> s</label>
+        <p class="aide">${tr("Certaines climatisations (pilotées par le cloud) renvoient leur état quelques secondes après une commande : ce retour n'est pas pris pour un réglage manuel pendant ce délai après chaque commande de l'intégration. Un réglage manuel est gardé jusqu'à la plage suivante, ou jusqu'au changement de période Tempo pour un chauffage soumis à Tempo. 0 = désactivé.")}</p>
       </section>
       <section class="carte">
-        <h2>Mode Absent : consigne par saison</h2>
+        <h2>${tr("Mode Absent : consigne par saison")}</h2>
         <div class="liste-champs">${absence}</div>
-        <p class="aide">Appliquée à tous les chauffages quand tout le monde est absent (été : consigne de climatisation).</p>
-        <h2>Mode Invité</h2>
-        <label class="champ"><span>Consigne générale</span><input type="number" step="0.5" value="${r.consigne_invite}" data-champ="reglage" data-cle="consigne_invite"> °C</label>
-        <label class="champ"><span>Durée par défaut</span><input type="number" step="0.25" min="0.25" value="${r.duree_invite_h}" data-champ="reglage" data-cle="duree_invite_h"> h</label>
-        <p class="aide">Les chauffages concernés et leur consigne propre se choisissent dans l'onglet Chauffages.</p>
+        <p class="aide">${tr("Appliquée à tous les chauffages quand tout le monde est absent (été : consigne de climatisation).")}</p>
+        <h2>${tr("Mode Invité")}</h2>
+        <label class="champ"><span>${tr("Consigne générale")}</span><input type="number" step="0.5" value="${r.consigne_invite}" data-champ="reglage" data-cle="consigne_invite"> °C</label>
+        <label class="champ"><span>${tr("Durée par défaut")}</span><input type="number" step="0.25" min="0.25" value="${r.duree_invite_h}" data-champ="reglage" data-cle="duree_invite_h"> h</label>
+        <p class="aide">${tr("Les chauffages concernés et leur consigne propre se choisissent dans l'onglet Chauffages.")}</p>
       </section>
     </div>
     ${this._droits.reglages ? this._rendreDroits() : ""}`;
@@ -1833,7 +1886,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
    */
   _rendreDroits() {
     const d = this._config.droits;
-    const profils = this._etat?.profils || Object.keys(DESCRIPTION_PROFILS).map((p) => [p, p.charAt(0).toUpperCase() + p.slice(1)]);
+    const profils = (this._etat?.profils || Object.keys(DESCRIPTION_PROFILS).map((p) => [p, p.charAt(0).toUpperCase() + p.slice(1)])).map(([p, l]) => [p, tr(l)]);
     const nom = Object.fromEntries(profils);
     if (this._utilisateurs === undefined) {
       this._utilisateurs = null; // lecture en cours
@@ -1844,32 +1897,30 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     }
     const u = this._utilisateurs;
     let lignes;
-    if (u === null) lignes = `<tr><td colspan="2" class="aide">Lecture des utilisateurs…</td></tr>`;
-    else if (u.erreur) lignes = `<tr><td colspan="2" class="aide">Utilisateurs illisibles : ${esc(u.erreur)}</td></tr>`;
+    if (u === null) lignes = `<tr><td colspan="2" class="aide">${tr("Lecture des utilisateurs…")}</td></tr>`;
+    else if (u.erreur) lignes = `<tr><td colspan="2" class="aide">${tr("Utilisateurs illisibles : {erreur}", { erreur: esc(u.erreur) })}</td></tr>`;
     else {
       // Utilisateurs supprimés de Home Assistant mais encore listés : affichés pour pouvoir les retirer
       const connus = new Set(u.map((x) => x.id));
-      const absents = Object.keys(d.utilisateurs).filter((id) => !connus.has(id)).map((id) => ({ id, name: `Utilisateur supprimé (${id.slice(0, 8)}…)`, absent: true }));
+      const absents = Object.keys(d.utilisateurs).filter((id) => !connus.has(id)).map((id) => ({ id, name: tr("Utilisateur supprimé ({id}…)", { id: id.slice(0, 8) }), absent: true }));
       lignes = [...u, ...absents].sort((a, b) => (a.name || "").localeCompare(b.name || "", "fr")).map((x) => {
         const admin = (x.group_ids || []).includes("system-admin");
         const choix = admin
-          ? `<strong>${esc(nom.administrateur)}</strong> <span class="aide">(administrateur de Home Assistant)</span>`
-          : `<select data-champ="droit-utilisateur" data-cle="${esc(x.id)}" aria-label="Profil de ${esc(x.name || x.username || x.id)}">
-              <option value="">Par défaut (${esc(nom[d.defaut] || d.defaut)})</option>
+          ? `<strong>${esc(nom.administrateur)}</strong> <span class="aide">${tr("(administrateur de Home Assistant)")}</span>`
+          : `<select data-champ="droit-utilisateur" data-cle="${esc(x.id)}" aria-label="${esc(tr("Profil de {nom}", { nom: x.name || x.username || x.id }))}">
+              <option value="">${tr("Par défaut ({profil})", { profil: esc(nom[d.defaut] || d.defaut) })}</option>
               ${profils.map(([p, l]) => `<option value="${p}" ${d.utilisateurs[x.id] === p ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-        return `<tr><td>${esc(x.name || x.username || x.id)}${x.is_active === false ? ` <span class="aide">(désactivé)</span>` : ""}${x.absent ? "" : x.username ? ` <span class="aide">${esc(x.username)}</span>` : ""}</td><td>${choix}</td></tr>`;
+        return `<tr><td>${esc(x.name || x.username || x.id)}${x.is_active === false ? ` <span class="aide">${tr("(désactivé)")}</span>` : ""}${x.absent ? "" : x.username ? ` <span class="aide">${esc(x.username)}</span>` : ""}</td><td>${choix}</td></tr>`;
       }).join("");
     }
     return `<section class="carte" data-rubrique="droits">
-      <h2>Droits des utilisateurs</h2>
-      <p class="aide">Chaque profil ajoute des droits au précédent. Les droits portent sur l'intégration (carte, panneau, services, sélecteurs) ;
-        un réglage fait directement sur un thermostat reste respecté jusqu'à la plage suivante. Une automatisation n'est jamais limitée.</p>
+      <h2>${tr("Droits des utilisateurs")}</h2>
+      <p class="aide">${tr("Chaque profil ajoute des droits au précédent. Les droits portent sur l'intégration (carte, panneau, services, sélecteurs) ; un réglage fait directement sur un thermostat reste respecté jusqu'à la plage suivante. Une automatisation n'est jamais limitée.")}</p>
       <table class="tableau"><tbody>${profils.map(([p, l]) => `<tr><td><strong>${esc(l)}</strong></td><td>${esc(DESCRIPTION_PROFILS[p] || "")}</td></tr>`).join("")}</tbody></table>
-      <label class="champ"><span>Profil des utilisateurs non listés</span>
+      <label class="champ"><span>${tr("Profil des utilisateurs non listés")}</span>
         <select data-champ="droits-defaut">${profils.filter(([p]) => p !== "administrateur").map(([p, l]) => `<option value="${p}" ${d.defaut === p ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      <table class="tableau"><thead><tr><th>Utilisateur</th><th>Profil</th></tr></thead><tbody>${lignes}</tbody></table>
-      <p class="aide">Dès qu'un utilisateur est Superviseur ou Gestionnaire, l'entrée « Chauffage » apparaît dans la barre latérale de tous les utilisateurs ;
-        ceux qui n'y ont pas droit y voient « Accès non autorisé » (chacun peut masquer cette entrée dans les réglages de sa barre latérale).</p>
+      <table class="tableau"><thead><tr><th>${tr("Utilisateur")}</th><th>${tr("Profil")}</th></tr></thead><tbody>${lignes}</tbody></table>
+      <p class="aide">${tr("Dès qu'un utilisateur est Superviseur ou Gestionnaire, l'entrée « Chauffage » apparaît dans la barre latérale de tous les utilisateurs ; ceux qui n'y ont pas droit y voient « Accès non autorisé » (chacun peut masquer cette entrée dans les réglages de sa barre latérale).")}</p>
     </section>`;
   }
 
@@ -1879,17 +1930,18 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const entites = Object.keys(this._hass.states).filter(filtre).sort();
     if (actuelle && !entites.includes(actuelle)) entites.unshift(actuelle);
     const options = entites.map((e) => `<option value="${esc(e)}" ${e === actuelle ? "selected" : ""}>${esc(this._hass.states[e]?.attributes.friendly_name || e)} (${esc(e)})</option>`).join("");
-    return `<label class="champ col"><span>${libelle}</span><select data-champ="reglage" data-cle="${cle}"><option value="">— Aucune —</option>${options}</select></label>`;
+    return `<label class="champ col"><span>${libelle}</span><select data-champ="reglage" data-cle="${cle}"><option value="">${tr("— Aucune —")}</option>${options}</select></label>`;
   }
 
   /** Période Tempo lue par l'intégration, en clair. */
   _texteTempo() {
     const t = this._etat?.tempo;
-    if (!t || !t.couleur || t.heures_creuses == null) return "indisponible";
-    const demain = t.couleur_demain ? ` · demain ${t.couleur_demain}` : "";
-    const lu = t.lu ? ` · lu le ${new Date(t.lu).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
-    const memoire = t.etat === "degrade" ? " (couleur en mémoire, service injoignable)" : "";
-    return `${t.couleur} ${t.heures_creuses ? "heures creuses" : "heures pleines"}${demain}${lu}${memoire}`;
+    if (!t || !t.couleur || t.heures_creuses == null) return tr("indisponible");
+    const couleur = (c) => COULEURS_TEMPO.find(([k]) => k === c)?.[1] || c;
+    const demain = t.couleur_demain ? ` · ${tr("demain {couleur}", { couleur: couleur(t.couleur_demain) })}` : "";
+    const lu = t.lu ? ` · ${tr("lu le {date}", { date: new Date(t.lu).toLocaleString(LOCALE(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })}` : "";
+    const memoire = t.etat === "degrade" ? ` (${tr("couleur en mémoire, service injoignable")})` : "";
+    return `${couleur(t.couleur)} ${t.heures_creuses ? tr("heures creuses") : tr("heures pleines")}${demain}${lu}${memoire}`;
   }
 
   // Onglet Présence et modes -------------------------------------------------------------
@@ -1904,19 +1956,19 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const domaine = inter.entity_id.split(".")[0];
     const commandable = ["switch", "input_boolean", "light", "select", "input_select"].includes(domaine);
     const choixRepos = valeurs.length
-      ? `<select data-champ="interrupteur-option" data-index="${i}" data-cle="etat_repos" aria-label="Position de repos">
+      ? `<select data-champ="interrupteur-option" data-index="${i}" data-cle="etat_repos" aria-label="${tr("Position de repos")}">
           ${valeurs.map((v) => `<option value="${esc(v)}" ${v === repos ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`
-      : `<input value="${esc(repos)}" data-champ="interrupteur-option" data-index="${i}" data-cle="etat_repos" aria-label="Position de repos">`;
+      : `<input value="${esc(repos)}" data-champ="interrupteur-option" data-index="${i}" data-cle="etat_repos" aria-label="${tr("Position de repos")}">`;
     return `<div class="ligne options-interrupteur">
-        <label class="champ"><span>Type</span><select data-champ="interrupteur-option" data-index="${i}" data-cle="type">
-          <option value="impulsion" ${type === "impulsion" ? "selected" : ""}>Impulsion (un appui = une action)</option>
-          <option value="bascule" ${type === "bascule" ? "selected" : ""}>Bascule (reste en position on / off)</option></select></label>
-        ${type === "bascule" ? `<label class="champ"><span>À minuit, remettre sur</span>${choixRepos}</label>` : ""}
-        <label class="champ"><input type="checkbox" ${inter.fin_au_retour ? "checked" : ""} data-champ="interrupteur-option" data-index="${i}" data-cle="fin_au_retour"><span>Le Présent forcé se termine aussi au retour d'une personne</span></label>
+        <label class="champ"><span>${tr("Type")}</span><select data-champ="interrupteur-option" data-index="${i}" data-cle="type">
+          <option value="impulsion" ${type === "impulsion" ? "selected" : ""}>${tr("Impulsion (un appui = une action)")}</option>
+          <option value="bascule" ${type === "bascule" ? "selected" : ""}>${tr("Bascule (reste en position on / off)")}</option></select></label>
+        ${type === "bascule" ? `<label class="champ"><span>${tr("À minuit, remettre sur")}</span>${choixRepos}</label>` : ""}
+        <label class="champ"><input type="checkbox" ${inter.fin_au_retour ? "checked" : ""} data-champ="interrupteur-option" data-index="${i}" data-cle="fin_au_retour"><span>${tr("Le Présent forcé se termine aussi au retour d'une personne")}</span></label>
       </div>
-      <p class="aide">Le Présent forcé demandé par cet interrupteur dure jusqu'à minuit${inter.fin_au_retour ? " ou jusqu'au retour d'une personne" : ""}.
-        ${type === "bascule" ? (commandable ? "À minuit, l'intégration remet l'interrupteur dans sa position de repos (sans déclencher d'action)."
-          : "<strong class=\"avertissement\">Cette entité ne peut pas être commandée : elle ne pourra pas être remise au repos à minuit.</strong>") : ""}</p>`;
+      <p class="aide">${inter.fin_au_retour ? tr("Le Présent forcé demandé par cet interrupteur dure jusqu'à minuit ou jusqu'au retour d'une personne.") : tr("Le Présent forcé demandé par cet interrupteur dure jusqu'à minuit.")}
+        ${type === "bascule" ? (commandable ? tr("À minuit, l'intégration remet l'interrupteur dans sa position de repos (sans déclencher d'action).")
+          : `<strong class="avertissement">${tr("Cette entité ne peut pas être commandée : elle ne pourra pas être remise au repos à minuit.")}</strong>`) : ""}</p>`;
   }
 
   /** Personnes suivies, délai avant absence, interrupteurs physiques. */
@@ -1926,18 +1978,18 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const capteursDistance = Object.keys(this._hass.states).filter((e) => e.startsWith("sensor.") && ["m", "km", "mi", "ft", "yd"].includes(this._hass.states[e].attributes.unit_of_measurement)).sort();
     const personnes = r.personnes.map((p, i) => {
       const lu = lus[i];
-      const etatLu = !lu ? "" : lu.present == null ? "inconnu" : `${lu.present ? "présent" : "absent"}${lu.distance_km != null ? ` · ${String(lu.distance_km).replace(".", ",")} km` : ""}`;
+      const etatLu = !lu ? "" : lu.present == null ? tr("inconnu") : `${lu.present ? tr("présent") : tr("absent")}${lu.distance_km != null ? ` · ${Number(lu.distance_km).toLocaleString(LOCALE())} km` : ""}`;
       const options = [p.capteur_distance, ...capteursDistance].filter((e, k, t) => e && t.indexOf(e) === k)
         .map((e) => `<option value="${esc(e)}" ${e === p.capteur_distance ? "selected" : ""}>${esc(this._hass.states[e]?.attributes.friendly_name || e)}</option>`).join("");
       return `<div class="carte-interne">
         <div class="ligne"><strong>${esc(p.nom || this._hass.states[p.entity_id]?.attributes.friendly_name || p.entity_id)}</strong>
           <span class="aide" title="${esc(p.entity_id)}">${etatLu ? esc(etatLu) : ""}</span>
-          <button class="icone" data-action="retirer-personne" data-index="${i}" aria-label="Retirer">✕</button></div>
+          <button class="icone" data-action="retirer-personne" data-index="${i}" aria-label="${tr("Retirer")}">✕</button></div>
         <div class="grille3">
-          <label class="champ col"><span>Nom d'affichage</span><input value="${esc(p.nom || "")}" data-champ="personne" data-index="${i}" data-cle="nom"></label>
-          <label class="champ col"><span>Capteur de distance au domicile</span><select data-champ="personne" data-index="${i}" data-cle="capteur_distance">
-            <option value="">— Aucun (état « à la maison ») —</option>${options}</select></label>
-          <label class="champ"><span>Rayon de présence</span><input type="number" step="1" min="0" value="${p.rayon_km}" data-champ="personne" data-index="${i}" data-cle="rayon_km"> km</label>
+          <label class="champ col"><span>${tr("Nom d'affichage")}</span><input value="${esc(p.nom || "")}" data-champ="personne" data-index="${i}" data-cle="nom"></label>
+          <label class="champ col"><span>${tr("Capteur de distance au domicile")}</span><select data-champ="personne" data-index="${i}" data-cle="capteur_distance">
+            <option value="">${tr("— Aucun (état « à la maison ») —")}</option>${options}</select></label>
+          <label class="champ"><span>${tr("Rayon de présence")}</span><input type="number" step="1" min="0" value="${p.rayon_km}" data-champ="personne" data-index="${i}" data-cle="rayon_km"> km</label>
         </div>
         ${this._rendreAnticipation(p, i)}</div>`;
     }).join("");
@@ -1946,76 +1998,75 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const personnesHA = Object.keys(this._hass.states).filter((e) => e.startsWith("person.") && !suivies.has(e)).sort();
     const capteursLibres = capteursDistance.filter((e) => !suivies.has(e));
     const ajoutPersonne = personnesHA.length || capteursLibres.length
-      ? `<div class="ligne"><select id="nouvelle-personne" aria-label="Personne ou capteur à suivre">
-          ${personnesHA.length ? `<optgroup label="Personnes de Home Assistant">${personnesHA.map((e) => `<option value="${esc(e)}">${nom(e)}</option>`).join("")}</optgroup>` : ""}
-          ${capteursLibres.length ? `<optgroup label="Capteurs de distance seuls">${capteursLibres.map((e) => `<option value="${esc(e)}">${nom(e)}</option>`).join("")}</optgroup>` : ""}
-        </select><button class="petit" data-action="ajouter-personne">Ajouter</button></div>
-        <p class="aide">Une personne peut être une entité « person » ou simplement un capteur de distance au domicile.</p>`
-      : `<p class="aide">Aucune personne ni capteur de distance disponible : toutes les entités « person » et tous les capteurs de distance sont déjà suivis.</p>`;
+      ? `<div class="ligne"><select id="nouvelle-personne" aria-label="${tr("Personne ou capteur à suivre")}">
+          ${personnesHA.length ? `<optgroup label="${tr("Personnes de Home Assistant")}">${personnesHA.map((e) => `<option value="${esc(e)}">${nom(e)}</option>`).join("")}</optgroup>` : ""}
+          ${capteursLibres.length ? `<optgroup label="${tr("Capteurs de distance seuls")}">${capteursLibres.map((e) => `<option value="${esc(e)}">${nom(e)}</option>`).join("")}</optgroup>` : ""}
+        </select><button class="petit" data-action="ajouter-personne">${tr("Ajouter")}</button></div>
+        <p class="aide">${tr("Une personne peut être une entité « person » ou simplement un capteur de distance au domicile.")}</p>`
+      : `<p class="aide">${tr("Aucune personne ni capteur de distance disponible : toutes les entités « person » et tous les capteurs de distance sont déjà suivis.")}</p>`;
 
     const interrupteurs = r.interrupteurs.map((inter, i) => {
       const etat = this._hass.states[inter.entity_id];
       const valeurs = valeursInterrupteur(this._hass, inter.entity_id);
-      const choixMode = (attributs, mode) => `<select ${attributs} aria-label="Mode déclenché">
-          <option value="" ${mode ? "" : "selected"}>— Rien —</option>
+      const choixMode = (attributs, mode) => `<select ${attributs} aria-label="${tr("Mode déclenché")}">
+          <option value="" ${mode ? "" : "selected"}>${tr("— Rien —")}</option>
           ${MODES_INTERRUPTEUR.map(([m, l]) => `<option value="${m}" ${m === mode ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-      const actuel = etat ? `État actuel : « ${esc(inter.entity_id.startsWith("event.") ? etat.attributes.event_type ?? "aucun" : etat.state)} »` : "Entité introuvable";
+      const actuel = etat ? tr("État actuel : « {etat} »", { etat: esc(inter.entity_id.startsWith("event.") ? etat.attributes.event_type ?? tr("aucun") : etat.state) }) : tr("Entité introuvable");
       let corps;
       if (valeurs.length) {
         // États connus : un tableau « quand l'interrupteur passe à … → mode ».
-        const lignes = valeurs.map((v) => `<tr><td>Quand il passe à <strong>« ${esc(v)} »</strong></td><td>→</td>
+        const lignes = valeurs.map((v) => `<tr><td>${tr("Quand il passe à")} <strong>« ${esc(v)} »</strong></td><td>→</td>
           <td>${choixMode(`data-champ="interrupteur-etat" data-index="${i}" data-valeur="${esc(v)}"`, inter.actions[v])}</td></tr>`).join("");
         // Actions orphelines (valeur que l'interrupteur n'envoie pas) : signalées, à supprimer.
         const orphelines = Object.keys(inter.actions).filter((k) => !valeurs.includes(k)).map((k) => `<p class="aide avertissement">
-          « ${esc(k)} » n'est pas un état de cet interrupteur : cette action ne se déclenchera jamais.
-          <button class="icone petit" data-action="retirer-action" data-index="${i}" data-cle="${esc(k)}" aria-label="Supprimer">✕</button></p>`).join("");
+          ${tr("« {valeur} » n'est pas un état de cet interrupteur : cette action ne se déclenchera jamais.", { valeur: esc(k) })}
+          <button class="icone petit" data-action="retirer-action" data-index="${i}" data-cle="${esc(k)}" aria-label="${tr("Supprimer")}">✕</button></p>`).join("");
         corps = `<table class="etats"><tbody>${lignes}</tbody></table>${orphelines}`;
       } else {
         // États inconnus (capteur texte) : saisie libre de la valeur.
         const lignes = Object.entries(inter.actions).map(([cle, mode]) => `<div class="plage">
-            <span>Quand il passe à</span>
-            <input value="${esc(cle)}" data-champ="interrupteur-action" data-index="${i}" data-cle="${esc(cle)}" data-role="valeur" aria-label="État reçu">
+            <span>${tr("Quand il passe à")}</span>
+            <input value="${esc(cle)}" data-champ="interrupteur-action" data-index="${i}" data-cle="${esc(cle)}" data-role="valeur" aria-label="${tr("État reçu")}">
             <span>→</span>
             ${choixMode(`data-champ="interrupteur-action" data-index="${i}" data-cle="${esc(cle)}" data-role="mode"`, mode)}
-            <button class="icone" data-action="retirer-action" data-index="${i}" data-cle="${esc(cle)}" aria-label="Retirer">✕</button></div>`).join("");
-        corps = `<p class="aide">Les états possibles de cette entité ne sont pas connus : saisissez l'état exact qu'elle prend.</p>
+            <button class="icone" data-action="retirer-action" data-index="${i}" data-cle="${esc(cle)}" aria-label="${tr("Retirer")}">✕</button></div>`).join("");
+        corps = `<p class="aide">${tr("Les états possibles de cette entité ne sont pas connus : saisissez l'état exact qu'elle prend.")}</p>
           <div class="plages">${lignes}</div>
-          <button class="ajout" data-action="ajouter-action" data-index="${i}">+ Ajouter un état</button>`;
+          <button class="ajout" data-action="ajouter-action" data-index="${i}">${tr("+ Ajouter un état")}</button>`;
       }
       return `<div class="carte-interne">
         <div class="ligne"><strong title="${esc(inter.entity_id)}">${esc(etat?.attributes.friendly_name || inter.entity_id)}</strong><span class="aide">${actuel}</span>
-          <button class="icone" data-action="retirer-interrupteur" data-index="${i}" aria-label="Retirer">✕</button></div>
+          <button class="icone" data-action="retirer-interrupteur" data-index="${i}" aria-label="${tr("Retirer")}">✕</button></div>
         ${this._optionsInterrupteur(inter, i, valeurs)}
         ${corps}</div>`;
     }).join("");
     const domaines = ["event.", "sensor.", "select.", "input_select.", "switch.", "binary_sensor.", "input_boolean."];
     const utilises = new Set(r.interrupteurs.map((x) => x.entity_id));
     const candidats = Object.keys(this._hass.states).filter((e) => domaines.some((d) => e.startsWith(d)) && !utilises.has(e)).sort();
-    const ajoutInter = `<div class="ligne"><select id="nouvel-interrupteur" aria-label="Interrupteur à ajouter">${candidats.map((e) => `<option value="${esc(e)}" title="${esc(e)}">${esc(this._hass.states[e].attributes.friendly_name || e)}</option>`).join("")}</select>
-      <button class="petit" data-action="ajouter-interrupteur">Ajouter</button></div>`;
+    const ajoutInter = `<div class="ligne"><select id="nouvel-interrupteur" aria-label="${tr("Interrupteur à ajouter")}">${candidats.map((e) => `<option value="${esc(e)}" title="${esc(e)}">${esc(this._hass.states[e].attributes.friendly_name || e)}</option>`).join("")}</select>
+      <button class="petit" data-action="ajouter-interrupteur">${tr("Ajouter")}</button></div>`;
 
     const maison = this._etat?.presence?.maison;
     return `<div class="grille2">
       <section class="carte">
-        <h2>Personnes suivies</h2>
-        <p class="aide">Maison en ce moment : <strong>${maison == null ? "présence inconnue (considérée comme présente)" : maison ? "quelqu'un est là" : "tout le monde est absent"}</strong>.</p>
-        ${personnes || `<p class="aide">Aucune personne suivie : le mode Absent ne s'active jamais.</p>`}
-        <h3>Ajouter une personne</h3>${ajoutPersonne}
-        <h3>Passage en Absent</h3>
-        <label class="champ"><span>Délai</span><input type="number" step="1" min="0" value="${r.delai_absence_min}" data-champ="reglage" data-cle="delai_absence_min"> min</label>
-        <p class="aide">Absent quand toutes les personnes sont hors de leur rayon depuis ce délai ; Présent dès qu'une personne revient. Sans capteur de distance, c'est l'état « à la maison » de la personne qui compte.</p>
-        <h3>Anticipation du retour (réglages communs)</h3>
-        <label class="champ"><span>Historique</span><input type="number" step="1" min="1" value="${r.anticipation.historique_jours}" data-champ="anticip-reglage" data-cle="historique_jours"> jours</label>
-        <label class="champ"><span>Retours nécessaires</span><input type="number" step="1" min="1" value="${r.anticipation.retours_min}" data-champ="anticip-reglage" data-cle="retours_min"> par jour de la semaine</label>
-        <label class="champ"><span>Abandon après</span><input type="number" step="5" min="0" value="${r.anticipation.retard_max_min}" data-champ="anticip-reglage" data-cle="retard_max_min"> min de retard</label>
-        <p class="aide">En mode Absent, le planning reprend « préavance » minutes avant l'heure de retour prévue (préavance réglée dans chaque chauffage). Sans retour après le délai d'abandon, la consigne d'absence revient.</p>
+        <h2>${tr("Personnes suivies")}</h2>
+        <p class="aide">${tr("Maison en ce moment :")} <strong>${maison == null ? tr("présence inconnue (considérée comme présente)") : maison ? tr("quelqu'un est là") : tr("tout le monde est absent")}</strong>.</p>
+        ${personnes || `<p class="aide">${tr("Aucune personne suivie : le mode Absent ne s'active jamais.")}</p>`}
+        <h3>${tr("Ajouter une personne")}</h3>${ajoutPersonne}
+        <h3>${tr("Passage en Absent")}</h3>
+        <label class="champ"><span>${tr("Délai")}</span><input type="number" step="1" min="0" value="${r.delai_absence_min}" data-champ="reglage" data-cle="delai_absence_min"> min</label>
+        <p class="aide">${tr("Absent quand toutes les personnes sont hors de leur rayon depuis ce délai ; Présent dès qu'une personne revient. Sans capteur de distance, c'est l'état « à la maison » de la personne qui compte.")}</p>
+        <h3>${tr("Anticipation du retour (réglages communs)")}</h3>
+        <label class="champ"><span>${tr("Historique")}</span><input type="number" step="1" min="1" value="${r.anticipation.historique_jours}" data-champ="anticip-reglage" data-cle="historique_jours"> ${tr("jours")}</label>
+        <label class="champ"><span>${tr("Retours nécessaires")}</span><input type="number" step="1" min="1" value="${r.anticipation.retours_min}" data-champ="anticip-reglage" data-cle="retours_min"> ${tr("par jour de la semaine")}</label>
+        <label class="champ"><span>${tr("Abandon après")}</span><input type="number" step="5" min="0" value="${r.anticipation.retard_max_min}" data-champ="anticip-reglage" data-cle="retard_max_min"> ${tr("min de retard")}</label>
+        <p class="aide">${tr("En mode Absent, le planning reprend « préavance » minutes avant l'heure de retour prévue (préavance réglée dans chaque chauffage). Sans retour après le délai d'abandon, la consigne d'absence revient.")}</p>
       </section>
       <section class="carte">
-        <h2>Interrupteurs physiques</h2>
-        <p class="aide">Pour chaque état que l'interrupteur peut prendre (on / off, option d'une liste, type d'appui d'un bouton), choisissez le mode déclenché <strong>quand il passe à cet état</strong>. « Rien » : l'état est ignoré.
-          Une action est déclenchée quand l'interrupteur passe à cet état (pour une liste, choisir à nouveau la même option compte aussi). Le mode Arrêt ne peut pas être piloté par un interrupteur, ni quitté par lui.</p>
+        <h2>${tr("Interrupteurs physiques")}</h2>
+        <p class="aide">${tr("Pour chaque état que l'interrupteur peut prendre (on / off, option d'une liste, type d'appui d'un bouton), choisissez le mode déclenché")} <strong>${tr("quand il passe à cet état")}</strong>${tr(". « Rien » : l'état est ignoré. Une action est déclenchée quand l'interrupteur passe à cet état (pour une liste, choisir à nouveau la même option compte aussi). Le mode Arrêt ne peut pas être piloté par un interrupteur, ni quitté par lui.")}</p>
         ${interrupteurs}
-        <h3>Ajouter un interrupteur</h3>${ajoutInter}
+        <h3>${tr("Ajouter un interrupteur")}</h3>${ajoutInter}
       </section>
     </div>`;
   }
@@ -2024,17 +2075,17 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   _rendreAnticipation(p, i) {
     const info = this._etat?.retours?.[p.entity_id];
     const seuil = p.seuil_anticipation_km != null && p.seuil_anticipation_km > p.rayon_km ? p.seuil_anticipation_km : p.rayon_km + 10;
-    const etat = !p.anticipation ? "" : info?.rapproche ? "se rapproche en ce moment"
-      : info?.prevue != null ? `retour prévu aujourd'hui à ${texteHeure(info.prevue)} (${info.source})` : "aucune heure de retour connue pour aujourd'hui";
+    const etat = !p.anticipation ? "" : info?.rapproche ? tr("se rapproche en ce moment")
+      : info?.prevue != null ? tr("retour prévu aujourd'hui à {heure} ({source})", { heure: texteHeure(info.prevue), source: info.source }) : tr("aucune heure de retour connue pour aujourd'hui");
     const heures = JOURS_COURTS.map((j, k) => `<label class="champ col jour-heure"><span>${j}</span>
       <input type="time" value="${p.heures_retour[k] != null ? versHeure(p.heures_retour[k]) : ""}" data-champ="personne-heure" data-index="${i}" data-jour="${k}" ${p.anticipation ? "" : "disabled"}></label>`).join("");
-    return `<details ${p.anticipation ? "open" : ""}><summary>Anticipation du retour${p.anticipation ? ` — ${esc(etat)}` : " (désactivée)"}</summary>
-      <label class="champ"><input type="checkbox" ${p.anticipation ? "checked" : ""} data-champ="personne" data-index="${i}" data-cle="anticipation"><span>Anticiper le retour de cette personne</span></label>
-      <label class="champ"><span>Seuil de rapprochement</span><input type="number" step="1" min="0" value="${p.seuil_anticipation_km ?? ""}" placeholder="${p.rayon_km + 10}" data-champ="personne" data-index="${i}" data-cle="seuil_anticipation_km" ${p.anticipation ? "" : "disabled"}> km
-        <small class="aide">(effectif : ${String(seuil).replace(".", ",")} km, toujours plus grand que le rayon)</small></label>
-      <p class="aide">Heure de retour manuelle par jour, utilisée tant qu'il y a moins de ${this._config.reglages.anticipation.retours_min} retours enregistrés ce jour-là${info ? ` (${info.retours} retours enregistrés en tout)` : ""} :</p>
+    return `<details ${p.anticipation ? "open" : ""}><summary>${tr("Anticipation du retour")}${p.anticipation ? ` — ${esc(etat)}` : ` (${tr("désactivée")})`}</summary>
+      <label class="champ"><input type="checkbox" ${p.anticipation ? "checked" : ""} data-champ="personne" data-index="${i}" data-cle="anticipation"><span>${tr("Anticiper le retour de cette personne")}</span></label>
+      <label class="champ"><span>${tr("Seuil de rapprochement")}</span><input type="number" step="1" min="0" value="${p.seuil_anticipation_km ?? ""}" placeholder="${p.rayon_km + 10}" data-champ="personne" data-index="${i}" data-cle="seuil_anticipation_km" ${p.anticipation ? "" : "disabled"}> km
+        <small class="aide">${tr("(effectif : {distance} km, toujours plus grand que le rayon)", { distance: Number(seuil).toLocaleString(LOCALE()) })}</small></label>
+      <p class="aide">${tr("Heure de retour manuelle par jour, utilisée tant qu'il y a moins de {n} retours enregistrés ce jour-là", { n: this._config.reglages.anticipation.retours_min })}${info ? ` (${tr("{n} retours enregistrés en tout", { n: info.retours })})` : ""} :</p>
       <div class="heures-retour">${heures}</div>
-      <label class="champ"><input type="checkbox" ${p.preferer_manuel ? "checked" : ""} data-champ="personne" data-index="${i}" data-cle="preferer_manuel" ${p.anticipation ? "" : "disabled"}><span>Toujours utiliser l'heure manuelle quand elle existe</span></label>
+      <label class="champ"><input type="checkbox" ${p.preferer_manuel ? "checked" : ""} data-champ="personne" data-index="${i}" data-cle="preferer_manuel" ${p.anticipation ? "" : "disabled"}><span>${tr("Toujours utiliser l'heure manuelle quand elle existe")}</span></label>
     </details>`;
   }
 
@@ -2057,28 +2108,28 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const chauffages = [...this._config.chauffages].sort((a, b) => this._nomChauffage(a).localeCompare(this._nomChauffage(b))).map((ch, i) => {
       const puces = ch.ouvertures.map((e) => {
         const etat = this._hass.states[e]?.state;
-        return `<span class="puce-capteur ${etat === "on" ? "ouvert" : ""}">${nom(e)} · ${etat === "on" ? "ouvert" : etat === "off" ? "fermé" : "indisponible"}
-          <button class="icone petit" data-action="retirer-ouverture" data-valeur="${esc(ch.entity_id)}" data-cle="${esc(e)}" aria-label="Retirer">✕</button></span>`;
+        return `<span class="puce-capteur ${etat === "on" ? "ouvert" : ""}">${nom(e)} · ${etat === "on" ? tr("ouvert") : etat === "off" ? tr("fermé") : tr("indisponible")}
+          <button class="icone petit" data-action="retirer-ouverture" data-valeur="${esc(ch.entity_id)}" data-cle="${esc(e)}" aria-label="${tr("Retirer")}">✕</button></span>`;
       }).join("");
       const libres = binaires.filter((e) => !ch.ouvertures.includes(e)).sort((a, b) => tri(a) - tri(b) || a.localeCompare(b));
-      return `<div class="carte-interne"><div class="ligne"><strong>${esc(this._nomChauffage(ch))}</strong><span class="aide">${ch.ouvertures.length} capteur(s)</span></div>
-        <div class="puces">${puces || `<span class="aide">Aucun capteur.</span>`}</div>
-        ${libres.length ? `<div class="ligne"><select id="ouv-${i}" aria-label="Capteur à ajouter">${libres.map((e) => `<option value="${esc(e)}">${nom(e)}${tri(e) ? "" : " ★"}</option>`).join("")}</select>
-          <button class="petit" data-action="ajouter-ouverture" data-index="${i}" data-valeur="${esc(ch.entity_id)}">Ajouter</button></div>` : ""}</div>`;
+      return `<div class="carte-interne"><div class="ligne"><strong>${esc(this._nomChauffage(ch))}</strong><span class="aide">${tr("{n} capteur(s)", { n: ch.ouvertures.length })}</span></div>
+        <div class="puces">${puces || `<span class="aide">${tr("Aucun capteur.")}</span>`}</div>
+        ${libres.length ? `<div class="ligne"><select id="ouv-${i}" aria-label="${tr("Capteur à ajouter")}">${libres.map((e) => `<option value="${esc(e)}">${nom(e)}${tri(e) ? "" : " ★"}</option>`).join("")}</select>
+          <button class="petit" data-action="ajouter-ouverture" data-index="${i}" data-valeur="${esc(ch.entity_id)}">${tr("Ajouter")}</button></div>` : ""}</div>`;
     }).join("");
     return `<div class="grille2">
       <section class="carte">
-        <h2>Détection d'ouverture</h2>
-        <label class="champ"><input type="checkbox" ${r.actif ? "checked" : ""} data-champ="ouv-reglage" data-cle="actif"><span>Activer la détection d'ouverture</span></label>
-        <label class="champ"><span>Ouvert depuis plus de</span><input type="number" step="0.5" min="0" value="${r.delai_ouverture_min}" data-champ="ouv-reglage" data-cle="delai_ouverture_min"> min → action ci-dessous</label>
-        <label class="champ"><span>Action à l'ouverture</span><select data-champ="ouv-reglage" data-cle="action">
-          <option value="hors_gel" ${(r.action || "hors_gel") === "hors_gel" ? "selected" : ""}>Thermostat en hors-gel</option>
-          <option value="arret_chauffage" ${r.action === "arret_chauffage" ? "selected" : ""}>Action d'arrêt du chauffage (off ou hors-gel selon le chauffage)</option></select></label>
-        <label class="champ"><span>Fermé depuis plus de</span><input type="number" step="0.5" min="0" value="${r.delai_fermeture_min}" data-champ="ouv-reglage" data-cle="delai_fermeture_min"> min → planning actif (ou mode Arrêt s'il est actif)</label>
-        <p class="aide">Hors-gel : le thermostat reste en chauffe à sa température hors-gel (réglage du chauffage) ; un poêle s'arrête de lui-même sans attendre sa marche minimale. Une climatisation est éteinte.</p>
-        <p class="aide">Un capteur peut couper plusieurs chauffages, et un chauffage peut avoir plusieurs capteurs. Un radiateur « hors-gel » passe à sa température hors-gel au lieu d'être éteint. Sans effet en mode Arrêt.</p>
+        <h2>${tr("Détection d'ouverture")}</h2>
+        <label class="champ"><input type="checkbox" ${r.actif ? "checked" : ""} data-champ="ouv-reglage" data-cle="actif"><span>${tr("Activer la détection d'ouverture")}</span></label>
+        <label class="champ"><span>${tr("Ouvert depuis plus de")}</span><input type="number" step="0.5" min="0" value="${r.delai_ouverture_min}" data-champ="ouv-reglage" data-cle="delai_ouverture_min"> ${tr("min → action ci-dessous")}</label>
+        <label class="champ"><span>${tr("Action à l'ouverture")}</span><select data-champ="ouv-reglage" data-cle="action">
+          <option value="hors_gel" ${(r.action || "hors_gel") === "hors_gel" ? "selected" : ""}>${tr("Thermostat en hors-gel")}</option>
+          <option value="arret_chauffage" ${r.action === "arret_chauffage" ? "selected" : ""}>${tr("Action d'arrêt du chauffage (off ou hors-gel selon le chauffage)")}</option></select></label>
+        <label class="champ"><span>${tr("Fermé depuis plus de")}</span><input type="number" step="0.5" min="0" value="${r.delai_fermeture_min}" data-champ="ouv-reglage" data-cle="delai_fermeture_min"> ${tr("min → planning actif (ou mode Arrêt s'il est actif)")}</label>
+        <p class="aide">${tr("Hors-gel : le thermostat reste en chauffe à sa température hors-gel (réglage du chauffage) ; un poêle s'arrête de lui-même sans attendre sa marche minimale. Une climatisation est éteinte.")}</p>
+        <p class="aide">${tr("Un capteur peut couper plusieurs chauffages, et un chauffage peut avoir plusieurs capteurs. Un radiateur « hors-gel » passe à sa température hors-gel au lieu d'être éteint. Sans effet en mode Arrêt.")}</p>
       </section>
-      <section class="carte"><h2>Capteurs par chauffage</h2><p class="aide">★ : capteur de fenêtre, porte ou ouverture.</p>${chauffages || `<p class="aide">Aucun chauffage géré.</p>`}</section>
+      <section class="carte"><h2>${tr("Capteurs par chauffage")}</h2><p class="aide">${tr("★ : capteur de fenêtre, porte ou ouverture.")}</p>${chauffages || `<p class="aide">${tr("Aucun chauffage géré.")}</p>`}</section>
     </div>`;
   }
 
@@ -2094,8 +2145,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const nombre = (cle, libelle, unite, pas = 1) => `<label class="champ"><span>${libelle}</span><input type="number" step="${pas}" value="${r[cle]}" data-champ="sol-reglage" data-cle="${cle}"> ${unite}</label>`;
     const lu = this._etat?.solaire;
     const actifs = lu?.actifs || [];
-    const lecture = !r.actif ? "Cascade désactivée." : lu?.surplus_w == null ? "Pas encore de mesure (enregistrez puis patientez une minute)."
-      : `Surplus ${Math.round(lu.surplus_w)} W · déficit ${Math.round(lu.deficit_w)} W — ${esc(lu.detail)}`;
+    const lecture = !r.actif ? tr("Cascade désactivée.") : lu?.surplus_w == null ? tr("Pas encore de mesure (enregistrez puis patientez une minute).")
+      : `${tr("Surplus {surplus} W · déficit {deficit} W", { surplus: Math.round(lu.surplus_w), deficit: Math.round(lu.deficit_w) })} — ${esc(lu.detail)}`;
 
     const equipements = [
       ...c.chauffages.map((ch) => ({ type: "chauffage", id: ch.entity_id, nom: this._nomChauffage(ch), s: ch.solaire })),
@@ -2107,8 +2158,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const nomAutorisation = r.entite_autorisation ? esc(autorisation?.attributes.friendly_name || r.entite_autorisation) : "";
     const autorisationOff = !!r.entite_autorisation && autorisation?.state !== "on";
     const suit = (e) => r.entite_autorisation ? `<label class="champ"><input type="checkbox" ${e.s.suit_autorisation !== false ? "checked" : ""} ${e.s.participe ? "" : "disabled"}
-        data-champ="sol-part" data-type="${e.type}" data-id="${esc(e.id)}" data-cle="suit_autorisation"><span>commandé par « ${nomAutorisation} »${
-        e.s.participe && e.s.suit_autorisation !== false && autorisationOff ? ` — <strong class="statut">arrêté (interrupteur à off)</strong>` : ""}</span></label>` : "";
+        data-champ="sol-part" data-type="${e.type}" data-id="${esc(e.id)}" data-cle="suit_autorisation"><span>${tr("commandé par « {entite} »", { entite: nomAutorisation })}${
+        e.s.participe && e.s.suit_autorisation !== false && autorisationOff ? ` — <strong class="statut">${tr("arrêté (interrupteur à off)")}</strong>` : ""}</span></label>` : "";
     const champ = (e, cle, pas, actif = true) => `<input type="number" step="${pas}" value="${e.s[cle]}" data-champ="sol-part" data-type="${e.type}" data-id="${esc(e.id)}" data-cle="${cle}" ${actif && e.s.participe ? "" : "disabled"} aria-label="${cle}">`;
     const lignes = equipements.map((e) => {
       const options = e.relais ? this._hass.states[e.id]?.attributes.options : null;
@@ -2118,24 +2169,24 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       const cle = `${e.type}|${e.id}`;
       const rang = e.s.participe ? equipements.filter((x) => x.s.participe).indexOf(e) + 1 : null;
       return `<tr class="${e.s.participe ? "" : "inactif"}" ${e.s.participe ? `draggable="true" data-glisser="${esc(cle)}"` : ""}>
-        <td class="poignee">${e.s.participe ? `<span class="rang" title="Glisser pour changer l'ordre">⠿ ${rang}</span>
-          <span class="fleches"><button class="icone petit" data-action="monter-cascade" data-valeur="${esc(cle)}" ${rang === 1 ? "disabled" : ""} aria-label="Monter ${esc(e.nom)}">▲</button>
-          <button class="icone petit" data-action="descendre-cascade" data-valeur="${esc(cle)}" ${rang === nbParticipants ? "disabled" : ""} aria-label="Descendre ${esc(e.nom)}">▼</button></span>` : ""}</td>
+        <td class="poignee">${e.s.participe ? `<span class="rang" title="${tr("Glisser pour changer l'ordre")}">⠿ ${rang}</span>
+          <span class="fleches"><button class="icone petit" data-action="monter-cascade" data-valeur="${esc(cle)}" ${rang === 1 ? "disabled" : ""} aria-label="${esc(tr("Monter {nom}", { nom: e.nom }))}">▲</button>
+          <button class="icone petit" data-action="descendre-cascade" data-valeur="${esc(cle)}" ${rang === nbParticipants ? "disabled" : ""} aria-label="${esc(tr("Descendre {nom}", { nom: e.nom }))}">▼</button></span>` : ""}</td>
         <td><label class="champ"><input type="checkbox" ${e.s.participe ? "checked" : ""} data-champ="sol-part" data-type="${e.type}" data-id="${esc(e.id)}" data-cle="participe"><span>${esc(e.nom)}</span></label>
-          <small class="aide">${e.type === "relais" ? (e.relais.quotidien?.chauffe_eau ? "Chauffe-eau" : "Relais") : "Thermostat"}${actifs.includes(e.id) ? ` · <strong class="statut">activé</strong>` : ""}</small>
+          <small class="aide">${e.type === "relais" ? (e.relais.quotidien?.chauffe_eau ? "Chauffe-eau" : "Relais") : "Thermostat"}${actifs.includes(e.id) ? ` · <strong class="statut">${tr("activé")}</strong>` : ""}</small>
           ${suit(e)}</td>
         <td>${champ(e, "puissance_w", 50)} W</td>
         <td>${e.type === "chauffage"
-          ? `<label class="champ"><span>Pendant le surplus</span><select data-champ="sol-part" data-type="chauffage" data-id="${esc(e.id)}" data-cle="mode_consigne" ${e.s.participe ? "" : "disabled"}>
-               <option value="fixe" ${e.s.mode_consigne === "fixe" ? "selected" : ""}>consigne fixe</option>
-               <option value="bonus" ${e.s.mode_consigne !== "fixe" ? "selected" : ""}>planning + bonus</option></select></label>
+          ? `<label class="champ"><span>${tr("Pendant le surplus")}</span><select data-champ="sol-part" data-type="chauffage" data-id="${esc(e.id)}" data-cle="mode_consigne" ${e.s.participe ? "" : "disabled"}>
+               <option value="fixe" ${e.s.mode_consigne === "fixe" ? "selected" : ""}>${tr("consigne fixe")}</option>
+               <option value="bonus" ${e.s.mode_consigne !== "fixe" ? "selected" : ""}>${tr("planning + bonus")}</option></select></label>
              ${e.s.mode_consigne === "fixe" ? `${champ(e, "consigne_surplus", 0.5)} °C`
-               : `+${champ(e, "bonus", 0.5)} °C · max ${champ(e, "consigne_max", 0.5)} · min clim ${champ(e, "consigne_min", 0.5)}`}
+               : `+${champ(e, "bonus", 0.5)} °C · ${tr("max")} ${champ(e, "consigne_max", 0.5)} · ${tr("min clim")} ${champ(e, "consigne_min", 0.5)}`}
              ${e.s.participe && e.s.mode_consigne !== "fixe" && !(e.s.bonus > 0)
-               ? `<small class="aide alerte">⚠ Bonus à 0 °C : activé par la cascade, ce chauffage gardera la consigne de son planning et ne consommera rien de plus. Choisissez « consigne fixe » pour un radiateur dédié au surplus.</small>` : ""}
-             <label class="champ"><input type="checkbox" ${e.s.leve_conditions ? "checked" : ""} ${e.s.participe ? "" : "disabled"} data-champ="sol-part" data-type="chauffage" data-id="${esc(e.id)}" data-cle="leve_conditions"><span>quand le surplus l'active, ignorer Tempo et la température extérieure</span></label>`
-          : `marche ${valeur("valeur_marche")} · arrêt ${valeur("valeur_arret")}
-             <button class="icone petit" data-action="retirer-relais" data-valeur="${esc(e.id)}" aria-label="Retirer le relais">✕</button>`}</td></tr>`;
+               ? `<small class="aide alerte">${tr("⚠ Bonus à 0 °C : activé par la cascade, ce chauffage gardera la consigne de son planning et ne consommera rien de plus. Choisissez « consigne fixe » pour un radiateur dédié au surplus.")}</small>` : ""}
+             <label class="champ"><input type="checkbox" ${e.s.leve_conditions ? "checked" : ""} ${e.s.participe ? "" : "disabled"} data-champ="sol-part" data-type="chauffage" data-id="${esc(e.id)}" data-cle="leve_conditions"><span>${tr("quand le surplus l'active, ignorer Tempo et la température extérieure")}</span></label>`
+          : `${tr("marche")} ${valeur("valeur_marche")} · ${tr("arrêt")} ${valeur("valeur_arret")}
+             <button class="icone petit" data-action="retirer-relais" data-valeur="${esc(e.id)}" aria-label="${tr("Retirer le relais")}">✕</button>`}</td></tr>`;
     }).join("");
     const utilises = new Set(c.relais.map((x) => x.entity_id));
     const nomEntite = (e) => this._hass.states[e].attributes.friendly_name || e;
@@ -2144,60 +2195,59 @@ class ChauffageIntelligentPanneau extends HTMLElement {
 
     const source = () => `<div class="grille2">
       <section class="carte">
-        <h2>Source du surplus</h2>
-        <label class="champ"><input type="checkbox" ${r.actif ? "checked" : ""} data-champ="sol-reglage" data-cle="actif"><span>Activer le surplus solaire en cascade</span></label>
-        <p class="aide">En ce moment : <strong>${lecture}</strong></p>
-        <label class="champ col"><span>Mesure du surplus</span><select data-champ="sol-reglage" data-cle="source">
-          <option value="injection" ${r.source === "injection" ? "selected" : ""}>Injection réseau autorisée : puissance réinjectée</option>
-          <option value="estimation" ${r.source === "estimation" ? "selected" : ""}>Injection interdite : production estimée − consommation</option></select></label>
-        ${choix("entite_reseau", "Puissance réseau", puissance, r.source === "estimation" ? "Optionnel : un soutirage coupe la cascade." : "")}
-        <label class="champ"><input type="checkbox" ${r.reseau_positif_soutirage ? "checked" : ""} data-champ="sol-reglage" data-cle="reseau_positif_soutirage"><span>Valeur positive = soutirage (cas Victron)</span></label>
-        ${r.source === "estimation" ? `${choix("entite_production", "Production potentielle", (e) => e.startsWith("sensor."), "Estimation de production en W (SolarSense Victron) ou irradiance en W/m².")}
-          ${nombre("facteur_production", "Coefficient", "×", 0.01)}
-          <p class="aide">Le coefficient multiplie la valeur du capteur pour obtenir des watts :
-            <strong>1</strong> si le capteur donne déjà une production en W ; un peu moins de 1 (ex. <strong>0,95</strong>, comme l'automatisation actuelle) pour garder une marge de sécurité ;
-            pour une irradiance en W/m², surface des panneaux × rendement (ex. 20 m² × 0,2 = <strong>4</strong>).</p>
-          ${choix("entite_consommation", "Consommation de la maison", puissance)}` : ""}
-        ${choix("entite_batterie_puissance", "Puissance batterie (positive = charge)", puissance, "Optionnel. La charge compte comme surplus, la décharge comme déficit.")}
-        ${choix("entite_batterie_soc", "Charge de la batterie (%)", (e) => e.startsWith("sensor.") && this._hass.states[e].attributes.unit_of_measurement === "%")}
-        ${nombre("soc_min", "Rien sous", "%")}
+        <h2>${tr("Source du surplus")}</h2>
+        <label class="champ"><input type="checkbox" ${r.actif ? "checked" : ""} data-champ="sol-reglage" data-cle="actif"><span>${tr("Activer le surplus solaire en cascade")}</span></label>
+        <p class="aide">${tr("En ce moment :")} <strong>${lecture}</strong></p>
+        <label class="champ col"><span>${tr("Mesure du surplus")}</span><select data-champ="sol-reglage" data-cle="source">
+          <option value="injection" ${r.source === "injection" ? "selected" : ""}>${tr("Injection réseau autorisée : puissance réinjectée")}</option>
+          <option value="estimation" ${r.source === "estimation" ? "selected" : ""}>${tr("Injection interdite : production estimée − consommation")}</option></select></label>
+        ${choix("entite_reseau", tr("Puissance réseau"), puissance, r.source === "estimation" ? tr("Optionnel : un soutirage coupe la cascade.") : "")}
+        <label class="champ"><input type="checkbox" ${r.reseau_positif_soutirage ? "checked" : ""} data-champ="sol-reglage" data-cle="reseau_positif_soutirage"><span>${tr("Valeur positive = soutirage (cas Victron)")}</span></label>
+        ${r.source === "estimation" ? `${choix("entite_production", tr("Production potentielle"), (e) => e.startsWith("sensor."), tr("Estimation de production en W (SolarSense Victron) ou irradiance en W/m²."))}
+          ${nombre("facteur_production", tr("Coefficient"), "×", 0.01)}
+          <p class="aide">${tr("Le coefficient multiplie la valeur du capteur pour obtenir des watts :")}
+            <strong>1</strong> ${tr("si le capteur donne déjà une production en W ; un peu moins de 1 (ex.")} <strong>0,95</strong>${tr(", comme l'automatisation actuelle) pour garder une marge de sécurité ; pour une irradiance en W/m², surface des panneaux × rendement (ex. 20 m² × 0,2 =")} <strong>4</strong>).</p>
+          ${choix("entite_consommation", tr("Consommation de la maison"), puissance)}` : ""}
+        ${choix("entite_batterie_puissance", tr("Puissance batterie (positive = charge)"), puissance, tr("Optionnel. La charge compte comme surplus, la décharge comme déficit."))}
+        ${choix("entite_batterie_soc", tr("Charge de la batterie (%)"), (e) => e.startsWith("sensor.") && this._hass.states[e].attributes.unit_of_measurement === "%")}
+        ${nombre("soc_min", tr("Rien sous"), "%")}
       </section>
       <section class="carte">
-        <h2>Réglages de la cascade</h2>
-        <label class="champ col"><span>Ordre de la cascade</span><select data-champ="sol-reglage" data-cle="mode_cascade">
-          <option value="saut" ${r.mode_cascade !== "strict" ? "selected" : ""}>Priorité avec saut et retour</option>
-          <option value="strict" ${r.mode_cascade === "strict" ? "selected" : ""}>Ordre strict des rangs</option></select></label>
+        <h2>${tr("Réglages de la cascade")}</h2>
+        <label class="champ col"><span>${tr("Ordre de la cascade")}</span><select data-champ="sol-reglage" data-cle="mode_cascade">
+          <option value="saut" ${r.mode_cascade !== "strict" ? "selected" : ""}>${tr("Priorité avec saut et retour")}</option>
+          <option value="strict" ${r.mode_cascade === "strict" ? "selected" : ""}>${tr("Ordre strict des rangs")}</option></select></label>
         <p class="aide">${r.mode_cascade === "strict"
-          ? "Le suivant dans l'ordre attend d'avoir sa place, même si un équipement plus bas tiendrait dans le surplus."
-          : "Si le prioritaire ne tient pas dans le surplus, le premier équipement suivant qui tient démarre. Dès que le surplus mesuré plus la puissance des moins prioritaires en marche couvre le prioritaire pendant le délai de retour, ils sont délogés à son profit."}</p>
-        ${r.mode_cascade !== "strict" ? `${nombre("delai_retour_min", "Retour confirmé pendant", "min avant de déloger un moins prioritaire", 0.5)}
-        ${nombre("marche_min_delogement_min", "Marche minimale avant d'être délogé", "min", 0.5)}` : ""}
-        ${nombre("lissage_min", "Décider sur la moyenne des", "dernières minutes (0 : valeur instantanée)", 0.5)}
-        <h3>Batterie tampon</h3>
-        <p class="aide">Au-dessus de ce seuil de charge, un nuage passager est pris sur la batterie au lieu de couper un équipement. 0 % désactive le tampon. Sous « Rien sous », tout est coupé comme avant.</p>
-        ${nombre("tampon_soc", "Tampon au-dessus de", "% de charge", 1)}
-        ${nombre("tampon_max_w", "Décharge tolérée au plus", "W", 100)}
-        ${nombre("tampon_duree_min", "Pendant au plus", "min d'affilée", 1)}
-        <h3>Équipement satisfait</h3>
-        ${nombre("seuil_satisfait_pct", "Satisfait sous", "% de sa puissance", 1)}
-        ${nombre("delai_satisfait_min", "pendant", "min (cumulus chaud, pièce à température : ne compte plus)", 0.5)}
-        ${nombre("marge_w", "Marge de sécurité", "W", 50)}
-        ${nombre("delai_activation_min", "Surplus confirmé pendant", "min avant d'activer le suivant", 0.5)}
-        ${nombre("delai_desactivation_min", "Déficit confirmé pendant", "min avant de couper le dernier", 0.5)}
-        ${nombre("intervalle_activation_min", "Au plus une activation toutes les", "min", 0.5)}
-        ${nombre("repos_min", "Repos après coupure", "min", 0.5)}
-        <label class="champ"><input type="checkbox" ${r.autoriser_absent ? "checked" : ""} data-champ="sol-reglage" data-cle="autoriser_absent"><span>Actif aussi en mode Absent (sinon Présent seul)</span></label>
-        ${choix("entite_autorisation", "Seulement si cette entité est « on »", (e) => ["switch.", "binary_sensor.", "input_boolean."].some((d) => e.startsWith(d)), "Optionnel. Interrupteur général : à « off », il arrête les équipements cochés « commandé par … » dans le tableau ci-dessous ; les autres continuent (ex. chauffe-eau en été).")}
-        <p class="aide">Jamais actif en mode Arrêt : les relais y sont toujours éteints.</p>
+          ? tr("Le suivant dans l'ordre attend d'avoir sa place, même si un équipement plus bas tiendrait dans le surplus.")
+          : tr("Si le prioritaire ne tient pas dans le surplus, le premier équipement suivant qui tient démarre. Dès que le surplus mesuré plus la puissance des moins prioritaires en marche couvre le prioritaire pendant le délai de retour, ils sont délogés à son profit.")}</p>
+        ${r.mode_cascade !== "strict" ? `${nombre("delai_retour_min", tr("Retour confirmé pendant"), tr("min avant de déloger un moins prioritaire"), 0.5)}
+        ${nombre("marche_min_delogement_min", tr("Marche minimale avant d'être délogé"), "min", 0.5)}` : ""}
+        ${nombre("lissage_min", tr("Décider sur la moyenne des"), tr("dernières minutes (0 : valeur instantanée)"), 0.5)}
+        <h3>${tr("Batterie tampon")}</h3>
+        <p class="aide">${tr("Au-dessus de ce seuil de charge, un nuage passager est pris sur la batterie au lieu de couper un équipement. 0 % désactive le tampon. Sous « Rien sous », tout est coupé comme avant.")}</p>
+        ${nombre("tampon_soc", tr("Tampon au-dessus de"), tr("% de charge"), 1)}
+        ${nombre("tampon_max_w", tr("Décharge tolérée au plus"), "W", 100)}
+        ${nombre("tampon_duree_min", tr("Pendant au plus"), tr("min d'affilée"), 1)}
+        <h3>${tr("Équipement satisfait")}</h3>
+        ${nombre("seuil_satisfait_pct", tr("Satisfait sous"), tr("% de sa puissance"), 1)}
+        ${nombre("delai_satisfait_min", "pendant", tr("min (cumulus chaud, pièce à température : ne compte plus)"), 0.5)}
+        ${nombre("marge_w", tr("Marge de sécurité"), "W", 50)}
+        ${nombre("delai_activation_min", tr("Surplus confirmé pendant"), tr("min avant d'activer le suivant"), 0.5)}
+        ${nombre("delai_desactivation_min", tr("Déficit confirmé pendant"), tr("min avant de couper le dernier"), 0.5)}
+        ${nombre("intervalle_activation_min", tr("Au plus une activation toutes les"), "min", 0.5)}
+        ${nombre("repos_min", tr("Repos après coupure"), "min", 0.5)}
+        <label class="champ"><input type="checkbox" ${r.autoriser_absent ? "checked" : ""} data-champ="sol-reglage" data-cle="autoriser_absent"><span>${tr("Actif aussi en mode Absent (sinon Présent seul)")}</span></label>
+        ${choix("entite_autorisation", tr("Seulement si cette entité est « on »"), (e) => ["switch.", "binary_sensor.", "input_boolean."].some((d) => e.startsWith(d)), tr("Optionnel. Interrupteur général : à « off », il arrête les équipements cochés « commandé par … » dans le tableau ci-dessous ; les autres continuent (ex. chauffe-eau en été)."))}
+        <p class="aide">${tr("Jamais actif en mode Arrêt : les relais y sont toujours éteints.")}</p>
       </section>
     </div>`;
     const cascade = () => `<section class="carte">
-      <h2>Équipements de la cascade</h2>
-      <p class="aide">Activés un par un, par ordre de priorité, quand le surplus couvre leur puissance plus la marge ; en cas de déficit, le moins prioritaire est coupé en premier. Changez l'ordre en faisant glisser une ligne (⠿) ou avec ▲ ▼. Cochez un équipement pour l'ajouter en fin de cascade.</p>
-      <div class="defilement"><table class="cascade"><thead><tr><th>Ordre</th><th>Équipement</th><th>Puissance</th><th>Effet</th></tr></thead><tbody>${lignes}</tbody></table></div>
-      <h3>Ajouter un relais</h3>
-      <div class="ligne"><select id="nouveau-relais" aria-label="Relais à ajouter">${candidats.map((e) => `<option value="${esc(e)}">${esc(this._hass.states[e].attributes.friendly_name || e)} (${esc(e)})</option>`).join("")}</select>
-        <button class="petit" data-action="ajouter-relais">Ajouter</button></div>
+      <h2>${tr("Équipements de la cascade")}</h2>
+      <p class="aide">${tr("Activés un par un, par ordre de priorité, quand le surplus couvre leur puissance plus la marge ; en cas de déficit, le moins prioritaire est coupé en premier. Changez l'ordre en faisant glisser une ligne (⠿) ou avec ▲ ▼. Cochez un équipement pour l'ajouter en fin de cascade.")}</p>
+      <div class="defilement"><table class="cascade"><thead><tr><th>${tr("Ordre")}</th><th>${tr("Équipement")}</th><th>${tr("Puissance")}</th><th>${tr("Effet")}</th></tr></thead><tbody>${lignes}</tbody></table></div>
+      <h3>${tr("Ajouter un relais")}</h3>
+      <div class="ligne"><select id="nouveau-relais" aria-label="${tr("Relais à ajouter")}">${candidats.map((e) => `<option value="${esc(e)}">${esc(this._hass.states[e].attributes.friendly_name || e)} (${esc(e)})</option>`).join("")}</select>
+        <button class="petit" data-action="ajouter-relais">${tr("Ajouter")}</button></div>
     </section>`;
     const vues = {
       etat: () => this._rendreEtatSolaire(equipements, lecture),
@@ -2209,7 +2259,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const vue = vues[this._solaireVue] ? this._solaireVue : "etat";
     const barre = SOUS_ONGLETS_SOLAIRE.map(([id, libelle]) =>
       `<button class="onglet-jour ${vue === id ? "actif" : ""}" data-action="solaire-vue" data-valeur="${id}">${esc(libelle)}</button>`).join("");
-    return `<nav class="onglets-jours sous-onglets" aria-label="Rubriques du surplus solaire">${barre}</nav>${vues[vue]()}`;
+    return `<nav class="onglets-jours sous-onglets" aria-label="${tr("Rubriques du surplus solaire")}">${barre}</nav>${vues[vue]()}`;
   }
 
   /** « En ce moment » : l'état de la cascade d'un coup d'œil, avec un lien vers chaque rubrique. */
@@ -2220,31 +2270,31 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const pc = this._etat?.prevision_courte || {};
     const prev = this._etat?.prevision || {};
     const forcages = this._etat?.forcages || {};
-    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d }));
-    const euros = (v) => (v == null ? "—" : `${Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`);
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
+    const euros = (v) => (v == null ? "—" : `${Number(v).toLocaleString(LOCALE(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`);
     const lien = (vue, texte) => `<button class="lien" data-action="solaire-vue" data-valeur="${vue}">${texte} →</button>`;
     const nom = (id) => equipements.find((e) => e.id === id)?.nom || id;
     const participants = equipements.filter((e) => e.s.participe);
-    const etatEquipement = (e) => forcages[e.id] ? `<strong class="statut">forcé</strong> jusqu'à ${new Date(forcages[e.id].fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
-      : (lu.actifs || []).includes(e.id) ? `<strong class="statut">actif</strong>`
+    const etatEquipement = (e) => forcages[e.id] ? `<strong class="statut">${tr("forcé")}</strong> ${tr("jusqu'à {heure}", { heure: new Date(forcages[e.id].fin).toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" }) })}`
+      : (lu.actifs || []).includes(e.id) ? `<strong class="statut">${tr("actif")}</strong>`
       : (lu.satisfaits || []).includes(e.id) ? "satisfait (ne consomme plus)" : "en attente";
     return `<section class="carte">
-      <h2>En ce moment</h2>
-      ${!r.actif ? `<p class="message">La cascade est désactivée (Source et réglages).</p>` : ""}
+      <h2>${tr("En ce moment")}</h2>
+      ${!r.actif ? `<p class="message">${tr("La cascade est désactivée (Source et réglages).")}</p>` : ""}
       <div class="chiffres chiffres-stock">
-        <div><strong>${lu.surplus_w == null ? "—" : `${fr(lu.surplus_w, 0)} W`}</strong><span>surplus disponible (lissé)</span></div>
-        <div><strong>${lu.deficit_w == null ? "—" : `${fr(lu.deficit_w, 0)} W`}</strong><span>déficit (soutirage)</span></div>
-        <div><strong>${(lu.actifs || []).length} / ${participants.length}</strong><span>équipements activés par le surplus</span></div>
-        <div><strong>${euros(g?.jour?.solaire_eur)}</strong><span>gagnés aujourd'hui · ${fr(g?.jour?.solaire_kwh)} kWh solaires utilisés</span></div>
-        <div><strong>${pc.kwh_1h == null ? "—" : `${fr(pc.kwh_1h)} · ${fr(pc.kwh_4h)} kWh`}</strong><span>production prévue dans 1 h · 4 h</span></div>
-        <div><strong>${prev.actif && prev.surplus_kwh != null ? `${fr(prev.surplus_kwh)} kWh` : "—"}</strong><span>surplus prévu ${esc(prev.journee || "")}</span></div>
+        <div><strong>${lu.surplus_w == null ? "—" : `${fr(lu.surplus_w, 0)} W`}</strong><span>${tr("surplus disponible (lissé)")}</span></div>
+        <div><strong>${lu.deficit_w == null ? "—" : `${fr(lu.deficit_w, 0)} W`}</strong><span>${tr("déficit (soutirage)")}</span></div>
+        <div><strong>${(lu.actifs || []).length} / ${participants.length}</strong><span>${tr("équipements activés par le surplus")}</span></div>
+        <div><strong>${euros(g?.jour?.solaire_eur)}</strong><span>${tr("gagnés aujourd'hui · {energie} kWh solaires utilisés", { energie: fr(g?.jour?.solaire_kwh) })}</span></div>
+        <div><strong>${pc.kwh_1h == null ? "—" : `${fr(pc.kwh_1h)} · ${fr(pc.kwh_4h)} kWh`}</strong><span>${tr("production prévue dans 1 h · 4 h")}</span></div>
+        <div><strong>${prev.actif && prev.surplus_kwh != null ? `${fr(prev.surplus_kwh)} kWh` : "—"}</strong><span>${tr("surplus prévu {journee}", { journee: esc(prev.journee || "") })}</span></div>
       </div>
       <p class="aide">${lecture}</p>
-      ${participants.length ? `<div class="defilement"><table><thead><tr><th>Rang</th><th>Équipement</th><th>Puissance</th><th>État</th></tr></thead><tbody>
+      ${participants.length ? `<div class="defilement"><table><thead><tr><th>${tr("Rang")}</th><th>${tr("Équipement")}</th><th>${tr("Puissance")}</th><th>${tr("État")}</th></tr></thead><tbody>
         ${participants.map((e) => `<tr><td>${e.s.rang}</td><td>${esc(e.nom)}</td><td>${fr(e.s.puissance_w, 0)} W</td><td>${etatEquipement(e)}</td></tr>`).join("")}
-      </tbody></table></div>` : `<p class="aide">Aucun équipement dans la cascade.</p>`}
-      ${lu.retour_vers ? `<p class="aide">Retour prévu vers ${esc(nom(lu.retour_vers.split("|").pop()))} dès que le surplus le permet.</p>` : ""}
-      <div class="liens-rubriques">${lien("source", "Source et réglages")}${lien("cascade", "Équipements")}${lien("chauffe_eau", "Chauffe-eau")}${lien("prevision", "Prévisions")}</div>
+      </tbody></table></div>` : `<p class="aide">${tr("Aucun équipement dans la cascade.")}</p>`}
+      ${lu.retour_vers ? `<p class="aide">${tr("Retour prévu vers {equipement} dès que le surplus le permet.", { equipement: esc(nom(lu.retour_vers.split("|").pop())) })}</p>` : ""}
+      <div class="liens-rubriques">${lien("source", tr("Source et réglages"))}${lien("cascade", tr("Équipements"))}${lien("chauffe_eau", tr("Chauffe-eau"))}${lien("prevision", tr("Prévisions"))}</div>
     </section>`;
   }
 
@@ -2259,13 +2309,13 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const nomEntite = (e) => this._hass.states[e]?.attributes.friendly_name || e;
     const interrupteurs = Object.keys(this._hass.states).filter((e) => e.startsWith("switch.") || e.startsWith("input_boolean."))
       .sort((a, b) => nomEntite(a).localeCompare(nomEntite(b), "fr"));
-    const choixInterrupteur = `<label class="champ col"><span>Interrupteur du chauffe-eau</span>
-      <select data-champ="chauffe-eau" data-cle="entite" aria-label="Interrupteur du chauffe-eau">
-        <option value="">— Aucun chauffe-eau —</option>
+    const choixInterrupteur = `<label class="champ col"><span>${tr("Interrupteur du chauffe-eau")}</span>
+      <select data-champ="chauffe-eau" data-cle="entite" aria-label="${tr("Interrupteur du chauffe-eau")}">
+        <option value="">${tr("— Aucun chauffe-eau —")}</option>
         ${interrupteurs.map((e) => `<option value="${esc(e)}" ${e === relais?.entity_id ? "selected" : ""}>${esc(nomEntite(e))} (${esc(e)})</option>`).join("")}</select></label>`;
     if (!relais) {
-      return `<section class="carte"><h2>Chauffe-eau</h2>${choixInterrupteur}
-        <p class="aide">Choisissez le switch qui alimente le chauffe-eau (électrique ou thermodynamique) : il sera ajouté à la cascade solaire, avec une durée de chauffe par jour complétée en heures creuses.</p></section>`;
+      return `<section class="carte"><h2>${tr("Chauffe-eau")}</h2>${choixInterrupteur}
+        <p class="aide">${tr("Choisissez le switch qui alimente le chauffe-eau (électrique ou thermodynamique) : il sera ajouté à la cascade solaire, avec une durée de chauffe par jour complétée en heures creuses.")}</p></section>`;
     }
     const q = relais.quotidien;
     const id = esc(relais.entity_id);
@@ -2279,7 +2329,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const indicateurs = Object.keys(this._hass.states).filter((e) => e.startsWith("binary_sensor.") || e.startsWith("input_boolean.") || estSonde(e))
       .sort((a, b) => nomEntite(a).localeCompare(nomEntite(b), "fr"));
     const sonde = q.indicateur && q.indicateur.startsWith("sensor.");
-    const heureCourte = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const heureCourte = (iso) => new Date(iso).toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" });
     const etatIndicateur = q.indicateur ? this._hass.states[q.indicateur]?.state : null;
     const info = this._etat?.quotidien?.[relais.entity_id];
     // 0.18.3 : début et fin du rattrapage, figés pendant les heures creuses ; sinon prévus
@@ -2287,59 +2337,60 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const creneauTexte = (() => {
       if (!(q.duree_h > 0)) return "";
       if (info?.creneau) {
-        return `<p class="aide creneau">Rattrapage de cette nuit : début <strong>${heureCourte(info.creneau[0])}</strong>, fin <strong>${heureCourte(info.creneau[1])}</strong>.</p>`;
+        return `<p class="aide creneau">${tr("Rattrapage de cette nuit : début")} <strong>${heureCourte(info.creneau[0])}</strong>${tr(", fin")} <strong>${heureCourte(info.creneau[1])}</strong>.</p>`;
       }
       const reste = Math.max(0, q.duree_h - (info?.heures || 0));
-      if (info?.eau_chaude || reste <= 0) return `<p class="aide creneau">Rattrapage : aucun cette nuit (${info?.eau_chaude ? "eau chaude" : "durée du jour atteinte"}).</p>`;
+      if (info?.eau_chaude || reste <= 0) return `<p class="aide creneau">${info?.eau_chaude ? tr("Rattrapage : aucun cette nuit (eau chaude).") : tr("Rattrapage : aucun cette nuit (durée du jour atteinte).")}</p>`;
       const debut = new Date();
       if (debut.getHours() < 6) debut.setDate(debut.getDate() - 1);  // nuit commencée hier à 22 h
       debut.setHours(22, 0, 0, 0);
       debut.setMinutes(debut.getMinutes() + (q.decalage_hc_min || 0));
       const fin = new Date(debut.getTime() + reste * 3600000);
-      return `<p class="aide creneau">Rattrapage prévu cette nuit : début <strong>${heureCourte(debut)}</strong>, fin <strong>${heureCourte(fin)}</strong> (${reste.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} h qui manquent à ce jour ; le soleil peut encore les réduire).</p>`;
+      return `<p class="aide creneau">${tr("Rattrapage prévu cette nuit : début")} <strong>${heureCourte(debut)}</strong>${tr(", fin")} <strong>${heureCourte(fin)}</strong> (${tr("{duree} h qui manquent à ce jour ; le soleil peut encore les réduire", { duree: reste.toLocaleString(LOCALE(), { maximumFractionDigits: 2 }) })}).</p>`;
     })();
-    const etat = !info ? "Pas encore de mesure (enregistrez puis patientez une minute)."
-      : `Aujourd'hui : <strong>${info.heures.toLocaleString("fr-FR")} h</strong>${q.duree_h > 0 ? ` sur ${q.duree_h.toLocaleString("fr-FR")} h` : ""} en marche${
-        info.eau_chaude ? " — <strong>eau chaude</strong> : chauffe-eau arrêté" : info.atteint ? " — durée atteinte" : ""}${
-        info.rattrapage ? " — <strong class=\"statut\">rattrapage en heures creuses en cours</strong>" : ""}${
-        info.creneau ? ` — créneau de la nuit : <strong>${heureCourte(info.creneau[0])} → ${heureCourte(info.creneau[1])}</strong>`
-          : info.rattrapage_a_partir && !info.rattrapage ? ` — départ différé à ${heureCourte(info.rattrapage_a_partir)}` : ""}.`;
+    const etat = !info ? tr("Pas encore de mesure (enregistrez puis patientez une minute).")
+      : `${q.duree_h > 0 ? tr("Aujourd'hui : <strong>{heures} h</strong> sur {duree} h en marche", { heures: info.heures.toLocaleString(LOCALE()), duree: q.duree_h.toLocaleString(LOCALE()) })
+        : tr("Aujourd'hui : <strong>{heures} h</strong> en marche", { heures: info.heures.toLocaleString(LOCALE()) })}${
+        info.eau_chaude ? ` — ${tr("<strong>eau chaude</strong> : chauffe-eau arrêté")}` : info.atteint ? ` — ${tr("durée atteinte")}` : ""}${
+        info.rattrapage ? ` — <strong class="statut">${tr("rattrapage en heures creuses en cours")}</strong>` : ""}${
+        info.creneau ? ` — ${tr("créneau de la nuit : <strong>{debut} → {fin}</strong>", { debut: heureCourte(info.creneau[0]), fin: heureCourte(info.creneau[1]) })}`
+          : info.rattrapage_a_partir && !info.rattrapage ? ` — ${tr("départ différé à {heure}", { heure: heureCourte(info.rattrapage_a_partir) })}` : ""}.`;
     return `<section class="carte">
-      <h2>Chauffe-eau</h2>
+      <h2>${tr("Chauffe-eau")}</h2>
       <div class="conditions">
         <div class="cond">
           ${choixInterrupteur}
-          <label class="champ col"><span>Type</span><select ${champ("type_chauffe_eau")}>
-            <option value="electrique" ${q.type_chauffe_eau === "electrique" ? "selected" : ""}>Électrique (résistance)</option>
-            <option value="thermodynamique" ${q.type_chauffe_eau === "thermodynamique" ? "selected" : ""}>Thermodynamique (pompe à chaleur)</option></select></label>
-          <label class="champ col"><span>Puissance</span><span class="ligne gauche saisie-unite"><input type="number" step="50" min="0" value="${relais.solaire.puissance_w}" data-champ="sol-part" data-type="relais" data-id="${id}" data-cle="puissance_w" class="court"><span>W</span></span></label>
-          <label class="champ"><input type="checkbox" ${relais.solaire.participe ? "checked" : ""} data-champ="sol-part" data-type="relais" data-id="${id}" data-cle="participe"><span>Utiliser le surplus solaire (place dans la cascade ci-dessus)</span></label>
-          ${q.type_chauffe_eau === "thermodynamique" ? `${nombre("marche_min_min", "Marche au moins", "min")}${nombre("arret_min_min", "Arrêt au moins", "min")}
-            <p class="aide">Évite les cycles courts de la pompe à chaleur (sauf en mode Arrêt).</p>` : ""}
+          <label class="champ col"><span>${tr("Type")}</span><select ${champ("type_chauffe_eau")}>
+            <option value="electrique" ${q.type_chauffe_eau === "electrique" ? "selected" : ""}>${tr("Électrique (résistance)")}</option>
+            <option value="thermodynamique" ${q.type_chauffe_eau === "thermodynamique" ? "selected" : ""}>${tr("Thermodynamique (pompe à chaleur)")}</option></select></label>
+          <label class="champ col"><span>${tr("Puissance")}</span><span class="ligne gauche saisie-unite"><input type="number" step="50" min="0" value="${relais.solaire.puissance_w}" data-champ="sol-part" data-type="relais" data-id="${id}" data-cle="puissance_w" class="court"><span>W</span></span></label>
+          <label class="champ"><input type="checkbox" ${relais.solaire.participe ? "checked" : ""} data-champ="sol-part" data-type="relais" data-id="${id}" data-cle="participe"><span>${tr("Utiliser le surplus solaire (place dans la cascade ci-dessus)")}</span></label>
+          ${q.type_chauffe_eau === "thermodynamique" ? `${nombre("marche_min_min", tr("Marche au moins"), "min")}${nombre("arret_min_min", tr("Arrêt au moins"), "min")}
+            <p class="aide">${tr("Évite les cycles courts de la pompe à chaleur (sauf en mode Arrêt).")}</p>` : ""}
         </div>
         <div class="cond">
-          <span class="titre-cond">Durée de chauffe par jour</span>
-          ${nombre("duree_h", "Durée de chauffe", "h par jour", 0.25, "0 = pas de durée imposée")}
-          <label class="champ col"><span>Journée comptée à partir de</span><input type="time" value="${esc(q.heure_debut_journee)}" ${champ("heure_debut_journee")} class="court-heure"></label>
-          ${coche("plafonner_solaire", "Durée atteinte : sortir de la cascade solaire (la place revient aux autres équipements)")}
-          ${coche("complement_hc", "Compléter en heures creuses le temps que le solaire n'a pas rempli")}
-          ${q.complement_hc ? nombre("decalage_hc_min", "Départ différé", "min après le début des heures creuses", 5) : ""}
-          ${q.complement_hc ? nombre("controle_min", "Garde-fou : contrôle toutes les", "min pendant le créneau", 1, "0 = aucun contrôle") : ""}
+          <span class="titre-cond">${tr("Durée de chauffe par jour")}</span>
+          ${nombre("duree_h", tr("Durée de chauffe"), tr("h par jour"), 0.25, tr("0 = pas de durée imposée"))}
+          <label class="champ col"><span>${tr("Journée comptée à partir de")}</span><input type="time" value="${esc(q.heure_debut_journee)}" ${champ("heure_debut_journee")} class="court-heure"></label>
+          ${coche("plafonner_solaire", tr("Durée atteinte : sortir de la cascade solaire (la place revient aux autres équipements)"))}
+          ${coche("complement_hc", tr("Compléter en heures creuses le temps que le solaire n'a pas rempli"))}
+          ${q.complement_hc ? nombre("decalage_hc_min", tr("Départ différé"), tr("min après le début des heures creuses"), 5) : ""}
+          ${q.complement_hc ? nombre("controle_min", tr("Garde-fou : contrôle toutes les"), tr("min pendant le créneau"), 1, tr("0 = aucun contrôle")) : ""}
           ${q.complement_hc ? creneauTexte : ""}
-          <p class="aide">Créneau de la nuit : départ = début des heures creuses + départ différé ; fin = départ + durée de chauffe qui manque. Le départ différé évite que le chauffe-eau démarre en même temps que tous les appareils programmés au début des heures creuses. Le garde-fou vérifie pendant le créneau que le chauffe-eau est bien en marche, renvoie la commande sinon, et le note au journal.</p>
+          <p class="aide">${tr("Créneau de la nuit : départ = début des heures creuses + départ différé ; fin = départ + durée de chauffe qui manque. Le départ différé évite que le chauffe-eau démarre en même temps que tous les appareils programmés au début des heures creuses. Le garde-fou vérifie pendant le créneau que le chauffe-eau est bien en marche, renvoie la commande sinon, et le note au journal.")}</p>
         </div>
         <div class="cond cond-large">
-          <span class="titre-cond">Indicateur de température d'eau</span>
-          <label class="champ col"><span>Contact sec (on / off) ou sonde de température</span><select ${champ("indicateur")}>
-            <option value="">— Aucun —</option>
+          <span class="titre-cond">${tr("Indicateur de température d'eau")}</span>
+          <label class="champ col"><span>${tr("Contact sec (on / off) ou sonde de température")}</span><select ${champ("indicateur")}>
+            <option value="">${tr("— Aucun —")}</option>
             ${indicateurs.map((e) => `<option value="${esc(e)}" ${e === q.indicateur ? "selected" : ""}>${esc(nomEntite(e))} (${esc(e)})</option>`).join("")}</select></label>
           ${!q.indicateur ? "" : sonde
-            ? `<div class="ligne gauche">${nombre("temperature_max", "Eau chaude à partir de", "°C", 0.5)}${nombre("hysteresis", "De nouveau à chauffer", "°C en dessous", 0.5)}</div>`
-            : `<label class="champ"><span>Eau chaude quand l'indicateur est</span><select ${champ("indicateur_eau_chaude")}>
-                <option value="on" ${q.indicateur_eau_chaude === "on" ? "selected" : ""}>on</option>
-                <option value="off" ${q.indicateur_eau_chaude === "off" ? "selected" : ""}>off</option></select></label>`}
-          ${q.indicateur ? `<p class="aide">Valeur actuelle : <strong>${esc(etatIndicateur ?? "introuvable")}${sonde && etatIndicateur && !isNaN(Number(etatIndicateur)) ? " °C" : ""}</strong></p>` : ""}
-          <p class="aide">Facultatif. Quand l'eau est chaude, le chauffe-eau est arrêté (solaire et heures creuses) et sa durée du jour est tenue pour atteinte. Sans indicateur, seul le temps en marche du relais est compté.</p>
+            ? `<div class="ligne gauche">${nombre("temperature_max", tr("Eau chaude à partir de"), "°C", 0.5)}${nombre("hysteresis", tr("De nouveau à chauffer"), tr("°C en dessous"), 0.5)}</div>`
+            : `<label class="champ"><span>${tr("Eau chaude quand l'indicateur est")}</span><select ${champ("indicateur_eau_chaude")}>
+                <option value="on" ${q.indicateur_eau_chaude === "on" ? "selected" : ""}>${tr("on")}</option>
+                <option value="off" ${q.indicateur_eau_chaude === "off" ? "selected" : ""}>${tr("off")}</option></select></label>`}
+          ${q.indicateur ? `<p class="aide">${tr("Valeur actuelle :")} <strong>${esc(etatIndicateur ?? "introuvable")}${sonde && etatIndicateur && !isNaN(Number(etatIndicateur)) ? " °C" : ""}</strong></p>` : ""}
+          <p class="aide">${tr("Facultatif. Quand l'eau est chaude, le chauffe-eau est arrêté (solaire et heures creuses) et sa durée du jour est tenue pour atteinte. Sans indicateur, seul le temps en marche du relais est compté.")}</p>
         </div>
         ${this._rendreForcage(relais)}
       </div>
@@ -2364,13 +2415,13 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   /** Lance l'analyse (calcul à la demande ; bouton animé pendant le calcul). */
   _lancerAnalyse() {
     const periode = this._periodeAnalyse();
-    if (!periode) { this._message = { type: "erreur", texte: "Choisissez une date de début et une date de fin." }; this._rendre(); return; }
+    if (!periode) { this._message = { type: "erreur", texte: tr("Choisissez une date de début et une date de fin.") }; this._rendre(); return; }
     this._enAttente("analyser", async () => {
       try {
         this._analyse.resultat = await this._hass.callWS({ type: "chauffage_intelligent/analyse", debut: periode[0], fin: periode[1], reference: this._analyse.reference });
         this._analyse.evenement = null;
       } catch (e) {
-        this._message = { type: "erreur", texte: `Analyse impossible : ${e?.message || e}` };
+        this._message = { type: "erreur", texte: tr("Analyse impossible : {erreur}", { erreur: e?.message || e }) };
       }
     });
   }
@@ -2379,104 +2430,104 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const a = this._analyse;
     if (!a.resultat && !this._occupe.has("analyser") && !a.lancee) { a.lancee = true; setTimeout(() => this._lancerAnalyse(), 0); }
     const r = a.resultat;
-    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d }));
-    const date = (t) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
+    const date = (t) => new Date(t).toLocaleDateString(LOCALE(), { day: "numeric", month: "short" });
     const fin = (t) => { const d = new Date(t); d.setMinutes(d.getMinutes() - 1); return date(d); };
     const periodes = [["aujourdhui", "Aujourd'hui"], ["hier", "Hier"], ["7j", "7 jours"], ["30j", "30 jours"], ["perso", "Dates…"]];
     const choix = `<section class="carte">
-      <h2>Analyse de la consommation</h2>
-      <p class="aide">Compare une période à sa référence et explique l'écart par ses causes, en kWh de chaleur fournie (unité stable) puis en kWh achetés et en euros. Calcul à la demande, en arrière-plan ; les 7 derniers jours sont préparés chaque nuit.</p>
+      <h2>${tr("Analyse de la consommation")}</h2>
+      <p class="aide">${tr("Compare une période à sa référence et explique l'écart par ses causes, en kWh de chaleur fournie (unité stable) puis en kWh achetés et en euros. Calcul à la demande, en arrière-plan ; les 7 derniers jours sont préparés chaque nuit.")}</p>
       <div class="sous-onglets" role="tablist">${periodes.map(([v, l]) => `<button class="${a.periode === v ? "actif" : ""}" data-action="analyse-periode" data-valeur="${v}">${l}</button>`).join("")}</div>
       <div class="ligne gauche">
-        ${a.periode === "perso" ? `<label class="champ col"><span>Du</span><input type="date" value="${esc(a.debut)}" data-champ="analyse" data-cle="debut"></label>
-          <label class="champ col"><span>Au (exclu)</span><input type="date" value="${esc(a.fin)}" data-champ="analyse" data-cle="fin"></label>` : ""}
-        <label class="champ col"><span>Comparée à</span><select data-champ="analyse" data-cle="reference">
-          <option value="precedente" ${a.reference === "precedente" ? "selected" : ""}>la période précédente (même durée)</option>
-          <option value="annee" ${a.reference === "annee" ? "selected" : ""}>la même période l'an passé</option></select></label>
-        ${this._boutonAttente("analyser", "Analyser", "Analyse en cours…", "principal petit")}
+        ${a.periode === "perso" ? `<label class="champ col"><span>${tr("Du")}</span><input type="date" value="${esc(a.debut)}" data-champ="analyse" data-cle="debut"></label>
+          <label class="champ col"><span>${tr("Au (exclu)")}</span><input type="date" value="${esc(a.fin)}" data-champ="analyse" data-cle="fin"></label>` : ""}
+        <label class="champ col"><span>${tr("Comparée à")}</span><select data-champ="analyse" data-cle="reference">
+          <option value="precedente" ${a.reference === "precedente" ? "selected" : ""}>${tr("la période précédente (même durée)")}</option>
+          <option value="annee" ${a.reference === "annee" ? "selected" : ""}>${tr("la même période l'an passé")}</option></select></label>
+        ${this._boutonAttente("analyser", tr("Analyser"), tr("Analyse en cours…"), "principal petit")}
       </div>
-      ${r ? `<p class="aide">Du ${date(r.debut)} au ${fin(r.fin)}, comparé au ${date(r.debut_reference)} – ${fin(r.fin_reference)}.</p>` : ""}
+      ${r ? `<p class="aide">${tr("Du {debut} au {fin}, comparé au {debut_ref} – {fin_ref}.", { debut: date(r.debut), fin: fin(r.fin), debut_ref: date(r.debut_reference), fin_ref: fin(r.fin_reference) })}</p>` : ""}
     </section>`;
     if (!r) return choix;
     const A = r.etudiee, B = r.reference, d = r.decomposition;
-    const ecart = (x, y, unite, n = 1) => (x == null || y == null || !y ? "" : `<small class="${x > y ? "plus" : "moins"}">${x >= y ? "+" : "−"}${fr(Math.abs(100 * (x - y) / y), 0)} % (réf. ${fr(y, n)} ${unite})</small>`);
+    const ecart = (x, y, unite, n = 1) => (x == null || y == null || !y ? "" : `<small class="${x > y ? "plus" : "moins"}">${x >= y ? "+" : "−"}${fr(Math.abs(100 * (x - y) / y), 0)} % (${tr("réf.")} ${fr(y, n)} ${unite})</small>`);
     const resume = `<section class="carte">
-      <h2>En résumé</h2>
+      <h2>${tr("En résumé")}</h2>
       <div class="chiffres">
-        <div><strong>${fr(A.chaleur_kwh)} kWh</strong><span>chaleur fournie</span>${ecart(A.chaleur_kwh, B.chaleur_kwh, "kWh")}</div>
-        <div><strong>${fr(A.achat_kwh)} kWh</strong><span>énergie achetée (dont ${fr(A.combustibles_kwh)} kWh de combustible)</span>${ecart(A.achat_kwh, B.achat_kwh, "kWh")}</div>
-        <div><strong>${fr(A.eur_total ?? A.eur_elec, 2)} €</strong><span>coût réel (électricité ${fr(A.eur_elec, 2)} € · combustible ${fr(A.eur_combustibles ?? 0, 2)} €)</span>${ecart(A.eur_total ?? A.eur_elec, B.eur_total ?? B.eur_elec, "€", 2)}</div>
-        <div><strong>${fr(A.dju)}</strong><span>degrés-jours (froid à combattre)</span>${ecart(A.dju, B.dju, "")}</div>
-        <div><strong>${fr(A.kwh_par_dju, 2)} kWh</strong><span>par degré-jour (corrigé du climat)</span>${ecart(A.kwh_par_dju, B.kwh_par_dju, "kWh", 2)}</div>
-        <div><strong>${fr(A.t_int)} °C · ${fr(A.t_ext)} °C</strong><span>intérieur · extérieur en moyenne</span><small>réf. ${fr(B.t_int)} °C · ${fr(B.t_ext)} °C</small></div>
+        <div><strong>${fr(A.chaleur_kwh)} kWh</strong><span>${tr("chaleur fournie")}</span>${ecart(A.chaleur_kwh, B.chaleur_kwh, "kWh")}</div>
+        <div><strong>${fr(A.achat_kwh)} kWh</strong><span>${tr("énergie achetée (dont {energie} kWh de combustible)", { energie: fr(A.combustibles_kwh) })}</span>${ecart(A.achat_kwh, B.achat_kwh, "kWh")}</div>
+        <div><strong>${fr(A.eur_total ?? A.eur_elec, 2)} €</strong><span>${tr("coût réel (électricité {elec} € · combustible {combustible} €)", { elec: fr(A.eur_elec, 2), combustible: fr(A.eur_combustibles ?? 0, 2) })}</span>${ecart(A.eur_total ?? A.eur_elec, B.eur_total ?? B.eur_elec, "€", 2)}</div>
+        <div><strong>${fr(A.dju)}</strong><span>${tr("degrés-jours (froid à combattre)")}</span>${ecart(A.dju, B.dju, "")}</div>
+        <div><strong>${fr(A.kwh_par_dju, 2)} kWh</strong><span>${tr("par degré-jour (corrigé du climat)")}</span>${ecart(A.kwh_par_dju, B.kwh_par_dju, "kWh", 2)}</div>
+        <div><strong>${fr(A.t_int)} °C · ${fr(A.t_ext)} °C</strong><span>${tr("intérieur · extérieur en moyenne")}</span><small>${tr("réf.")} ${fr(B.t_int)} °C · ${fr(B.t_ext)} °C</small></div>
       </div>
-      ${A.heures < 24 ? `<p class="message">Période encore courte (${A.heures} h de bilan) : les chiffres se stabiliseront avec les jours.</p>` : ""}
+      ${A.heures < 24 ? `<p class="message">${tr("Période encore courte ({heures} h de bilan) : les chiffres se stabiliseront avec les jours.", { heures: A.heures })}</p>` : ""}
     </section>`;
     const pourquoi = `<section class="carte">
-      <h2>Pourquoi cet écart</h2>
-      ${d.possible ? `<p class="aide">Avec le comportement de la référence, la période aurait demandé ${fr(d.reference_kwh)} kWh ; elle en a demandé ${fr(d.etudiee_kwh)} (${d.ecart_kwh >= 0 ? "+" : "−"}${fr(Math.abs(d.ecart_kwh))} kWh).</p>
+      <h2>${tr("Pourquoi cet écart")}</h2>
+      ${d.possible ? `<p class="aide">${tr("Avec le comportement de la référence, la période aurait demandé {reference} kWh ; elle en a demandé {etudiee} ({ecart} kWh).", { reference: fr(d.reference_kwh), etudiee: fr(d.etudiee_kwh), ecart: `${d.ecart_kwh >= 0 ? "+" : "−"}${fr(Math.abs(d.ecart_kwh))}` })}</p>
         ${this._cascadeEcart(d)}` : ""}
       <ol class="pourquoi">${r.pourquoi.map((p) => `<li><span class="effet ${p.kwh > 0.05 || (p.eur || 0) > 0 ? "plus" : p.kwh < -0.05 || (p.eur || 0) < 0 ? "moins" : ""}">${esc(p.signe || "")}</span> ${esc(p.texte)}</li>`).join("")}</ol>
     </section>`;
     // 0.16.6 : combustible recalé par les inventaires sur une partie de la période
     const corr = (r.corrections || []).map((x) => `${date(x.debut)} → ${date(x.fin)} : ${x.ecart_pct > 0 ? "+" : ""}${fr(x.ecart_pct, 0)} %`).join(" · ");
-    const noteCorr = `<p class="aide">${corr ? `Combustible recalé par inventaire : ${corr}. ` : ""}Après le dernier inventaire, le combustible reste estimé au taux horaire (en général surévalué).</p>`;
-    const jours = `${noteCorr}<section class="carte"><h2>Jour par jour</h2>${this._graphiqueJours(A.jours)}</section>`;
+    const noteCorr = `<p class="aide">${corr ? `${tr("Combustible recalé par inventaire : {detail}.", { detail: corr })} ` : ""}${tr("Après le dernier inventaire, le combustible reste estimé au taux horaire (en général surévalué).")}</p>`;
+    const jours = `${noteCorr}<section class="carte"><h2>${tr("Jour par jour")}</h2>${this._graphiqueJours(A.jours)}</section>`;
     const dp = r.deperditions;
     const deperditions = `<section class="carte">
-      <h2>Déperditions de la maison</h2>
-      ${dp.jours ? `${dp.statut !== "fiable" ? `<p class="message">En apprentissage : ${dp.jours} journée(s) mesurée(s) sur ${dp.jours_requis ?? 10} au moins, et une fourchette encore large. Les chiffres ci-dessous sont provisoires.</p>` : ""}
+      <h2>${tr("Déperditions de la maison")}</h2>
+      ${dp.jours ? `${dp.statut !== "fiable" ? `<p class="message">${tr("En apprentissage : {jours} journée(s) mesurée(s) sur {requis} au moins, et une fourchette encore large. Les chiffres ci-dessous sont provisoires.", { jours: dp.jours, requis: dp.jours_requis ?? 10 })}</p>` : ""}
         <div class="chiffres chiffres-stock">
-          <div><strong>${fr(dp.w_par_c, 0)} W/°C</strong><span>fourchette ${fr(dp.bas, 0)} – ${fr(dp.haut, 0)} W/°C</span></div>
-          <div><strong>${dp.w_par_c_m2 != null ? `${fr(dp.w_par_c_m2, 2)} W/°C·m²` : "—"}</strong><span>${r.surface_m2 ? `pour ${fr(r.surface_m2, 0)} m²` : "surface habitable à renseigner (Énergie › Maison et bilan)"}</span></div>
-          <div><strong>${dp.jours}</strong><span>journée(s) complète(s) peu ensoleillée(s)${dp.jours_ecartes ? ` · ${dp.jours_ecartes} écartée(s) : intérieur variant de plus de ${fr(dp.variation_int_max, 1)} °C` : ""}</span></div>
+          <div><strong>${fr(dp.w_par_c, 0)} W/°C</strong><span>${tr("fourchette {bas} – {haut} W/°C", { bas: fr(dp.bas, 0), haut: fr(dp.haut, 0) })}</span></div>
+          <div><strong>${dp.w_par_c_m2 != null ? `${fr(dp.w_par_c_m2, 2)} W/°C·m²` : "—"}</strong><span>${r.surface_m2 ? tr("pour {surface} m²", { surface: fr(r.surface_m2, 0) }) : tr("surface habitable à renseigner (Énergie › Maison et bilan)")}</span></div>
+          <div><strong>${dp.jours}</strong><span>${tr("journée(s) complète(s) peu ensoleillée(s)")}${dp.jours_ecartes ? ` · ${tr("{n} écartée(s) : intérieur variant de plus de {variation} °C", { n: dp.jours_ecartes, variation: fr(dp.variation_int_max, 1) })}` : ""}</span></div>
         </div>
-        <p class="aide">${dp.jours_soleil >= (dp.jours_soleil_requis ?? 5) ? `Soleil par les vitres : environ ${fr(dp.soleil_kwh_par_kwh, 2)} kWh de chaleur gratuite par kWh produit par les panneaux (${dp.jours_soleil} jours ensoleillés).` : `Apport du soleil par les vitres : en apprentissage (${dp.jours_soleil || 0} jour(s) ensoleillé(s) sur ${dp.jours_soleil_requis ?? 5}).`}</p>
-        <p class="aide">Puissance de chauffe nécessaire par degré d'écart avec l'extérieur, mesurée sur des journées entières peu ensoleillées (la chaleur stockée le soir est rendue la nuit : sur 24 h le bilan s'équilibre), apports internes compris (électroménager, occupants). Indicatif tant qu'il y a peu de nuits ; Ordres de grandeur : environ 1 W/°C·m² pour une maison récente bien isolée, 2 à 3 pour une maison ancienne.</p>`
-      : `<p class="aide">Pas encore de journée complète mesurée (au moins 20 heures de bilan, peu de soleil).</p>`}
+        <p class="aide">${dp.jours_soleil >= (dp.jours_soleil_requis ?? 5) ? tr("Soleil par les vitres : environ {valeur} kWh de chaleur gratuite par kWh produit par les panneaux ({jours} jours ensoleillés).", { valeur: fr(dp.soleil_kwh_par_kwh, 2), jours: dp.jours_soleil }) : tr("Apport du soleil par les vitres : en apprentissage ({jours} jour(s) ensoleillé(s) sur {requis}).", { jours: dp.jours_soleil || 0, requis: dp.jours_soleil_requis ?? 5 })}</p>
+        <p class="aide">${tr("Puissance de chauffe nécessaire par degré d'écart avec l'extérieur, mesurée sur des journées entières peu ensoleillées (la chaleur stockée le soir est rendue la nuit : sur 24 h le bilan s'équilibre), apports internes compris (électroménager, occupants). Indicatif tant qu'il y a peu de nuits ; Ordres de grandeur : environ 1 W/°C·m² pour une maison récente bien isolée, 2 à 3 pour une maison ancienne.")}</p>`
+      : `<p class="aide">${tr("Pas encore de journée complète mesurée (au moins 20 heures de bilan, peu de soleil).")}</p>`}
     </section>`;
     const rp = r.repartition;
     const repartition = rp && rp.total_kwh > 0 ? `<section class="carte">
-      <h2>Chaleur par pièce</h2>
-      <p class="aide">${fr(rp.total_kwh)} kWh de chaleur fournie${rp.surface_m2 ? ` pour ${fr(rp.surface_m2, 0)} m², soit ${fr(rp.kwh_m2, 2)} kWh/m²` : ""}. Répartition indicative : la chaleur d'un radiateur est comptée dans sa pièce, celle du poêle partagée entre ses zones selon leurs demandes ; des pièces ouvertes l'une sur l'autre se partagent en réalité la chaleur.</p>
-      <div class="defilement"><table><thead><tr><th>Pièce</th><th>Chaleur</th><th>Part</th><th>Surface</th><th>Par m²</th></tr></thead><tbody>
+      <h2>${tr("Chaleur par pièce")}</h2>
+      <p class="aide">${rp.surface_m2 ? tr("{energie} kWh de chaleur fournie pour {surface} m², soit {ratio} kWh/m².", { energie: fr(rp.total_kwh), surface: fr(rp.surface_m2, 0), ratio: fr(rp.kwh_m2, 2) }) : tr("{energie} kWh de chaleur fournie.", { energie: fr(rp.total_kwh) })} ${tr("Répartition indicative : la chaleur d'un radiateur est comptée dans sa pièce, celle du poêle partagée entre ses zones selon leurs demandes ; des pièces ouvertes l'une sur l'autre se partagent en réalité la chaleur.")}</p>
+      <div class="defilement"><table><thead><tr><th>${tr("Pièce")}</th><th>${tr("Chaleur")}</th><th>${tr("Part")}</th><th>${tr("Surface")}</th><th>${tr("Par m²")}</th></tr></thead><tbody>
         ${rp.pieces.map((p) => `<tr><td>${esc(p.nom)}</td><td>${fr(p.kwh)} kWh</td><td><span class="barre-part"><span style="width:${Math.min(100, p.pct)}%"></span></span> ${fr(p.pct)} %</td><td>${p.surface_m2 ? `${fr(p.surface_m2, 0)} m²` : "—"}</td><td>${p.kwh_m2 != null ? `${fr(p.kwh_m2, 2)} kWh/m²` : "—"}</td></tr>`).join("")}
-        ${rp.non_reparti_kwh > 0.05 ? `<tr><td><em>Non réparti</em></td><td>${fr(rp.non_reparti_kwh)} kWh</td><td>${fr(rp.non_reparti_pct)} %</td><td></td><td></td></tr>` : ""}
+        ${rp.non_reparti_kwh > 0.05 ? `<tr><td><em>${tr("Non réparti")}</em></td><td>${fr(rp.non_reparti_kwh)} kWh</td><td>${fr(rp.non_reparti_pct)} %</td><td></td><td></td></tr>` : ""}
       </tbody></table></div>
-      ${rp.non_reparti_pct >= 20 ? `<p class="message">${fr(rp.non_reparti_pct, 0)} % de la chaleur n'est rangée dans aucune pièce : cochez les zones alimentées par le poêle et vérifiez que chaque chauffage est dans une pièce (Énergie › Maison et bilan).</p>`
-        : rp.non_reparti_kwh > 0.05 ? `<p class="aide">« Non réparti » : chaleur d'un combustible sans zone cochée, ou d'un chauffage rangé dans aucune pièce (Énergie › Maison et bilan).</p>` : ""}
+      ${rp.non_reparti_pct >= 20 ? `<p class="message">${tr("{pourcentage} % de la chaleur n'est rangée dans aucune pièce : cochez les zones alimentées par le poêle et vérifiez que chaque chauffage est dans une pièce (Énergie › Maison et bilan).", { pourcentage: fr(rp.non_reparti_pct, 0) })}</p>`
+        : rp.non_reparti_kwh > 0.05 ? `<p class="aide">${tr("« Non réparti » : chaleur d'un combustible sans zone cochée, ou d'un chauffage rangé dans aucune pièce (Énergie › Maison et bilan).")}</p>` : ""}
     </section>` : "";
-    const libelles = { fenetre: "Ouverture", manuelle: "Réglage manuel", mode: "Changement de mode" };
+    const libelles = traduit({ fenetre: n_("Ouverture"), manuelle: n_("Réglage manuel"), mode: n_("Changement de mode") });
     const nomEntite = (e) => this._hass.states[e]?.attributes.friendly_name || e;
-    const heure = (t) => new Date(t).toLocaleString("fr-FR", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const heure = (t) => new Date(t).toLocaleString(LOCALE(), { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
     const lignes = r.evenements.map((e, i) => {
       const detail = e.type === "mode" ? `${esc(e.de)} → ${esc(e.vers)}`
-        : e.type === "manuelle" ? `${fr(e.consigne)} °C au lieu de ${fr(e.prevue)} °C`
-        : `${(e.capteurs || []).map((c) => esc(nomEntite(c))).join(", ")}${e.capteurs?.length && e.t_debut != null ? " · " : ""}${e.t_debut != null ? `${fr(e.t_debut)} → ${fr(e.t_fin)} °C` : ""}${e.minutes >= 180 ? ` <span class="message-court">ouverte longtemps : capteur resté ouvert ?</span>` : ""}`;
+        : e.type === "manuelle" ? tr("{consigne} °C au lieu de {prevue} °C", { consigne: fr(e.consigne), prevue: fr(e.prevue) })
+        : `${(e.capteurs || []).map((c) => esc(nomEntite(c))).join(", ")}${e.capteurs?.length && e.t_debut != null ? " · " : ""}${e.t_debut != null ? `${fr(e.t_debut)} → ${fr(e.t_fin)} °C` : ""}${e.minutes >= 180 ? ` <span class="message-court">${tr("ouverte longtemps : capteur resté ouvert ?")}</span>` : ""}`;
       const cliquable = e.type !== "mode";
       const ouvert = a.evenement?.ev === e;
       return `<tr class="${cliquable ? "cliquable" : ""} ${ouvert ? "actif" : ""}" ${cliquable ? `data-action="analyse-evenement" data-index="${i}" tabindex="0" role="button" aria-expanded="${ouvert}"` : ""}>
         <td>${heure(e.debut)}</td><td>${libelles[e.type] || esc(e.type)}</td><td>${esc(e.piece_nom || "—")}</td>
         <td>${e.minutes != null ? `${fr(e.minutes, 0)} min` : e.fin ? "" : "en cours"}</td><td>${detail}</td>
-        <td>${e.kwh === 0 && e.type === "fenetre" ? `<span class="aide" title="Ouverture de moins de 5 minutes : un passage, la pièce n'a pas le temps de refroidir">négligeable</span>` : e.kwh != null ? `${fr(e.kwh, 2)} kWh` : e.type === "fenetre" ? `<span class="aide" title="Pas de chauffe électrique mesurée pendant l'ouverture : radiateur arrêté ou pièce chauffée au poêle">non chiffré</span>` : ""}</td></tr>
+        <td>${e.kwh === 0 && e.type === "fenetre" ? `<span class="aide" title="${tr("Ouverture de moins de 5 minutes : un passage, la pièce n'a pas le temps de refroidir")}">${tr("négligeable")}</span>` : e.kwh != null ? `${fr(e.kwh, 2)} kWh` : e.type === "fenetre" ? `<span class="aide" title="${tr("Pas de chauffe électrique mesurée pendant l'ouverture : radiateur arrêté ou pièce chauffée au poêle")}">${tr("non chiffré")}</span>` : ""}</td></tr>
         ${ouvert ? `<tr><td colspan="6">${this._graphiqueEvenement(a.evenement)}</td></tr>` : ""}`;
     }).join("");
     const evenements = `<section class="carte">
-      <h2>Événements de la période</h2>
-      <p class="aide">Une ouverture vue par plusieurs chauffages (porte d'entrée rattachée à l'entrée et au couloir) n'apparaît qu'une fois, avec toutes les pièces concernées. Cliquez une ouverture ou un réglage manuel pour voir ses courbes : température de la pièce, consigne, extérieur, puissance des chauffages. Le surcroît d'une ouverture n'est chiffré que pour les radiateurs électriques (le poêle n'a pas de mesure de puissance).</p>
-      ${r.evenements.length ? `<div class="defilement"><table class="evenements"><thead><tr><th>Quand</th><th>Événement</th><th>Pièce</th><th>Durée</th><th>Détail</th><th>Surcroît</th></tr></thead><tbody>${lignes}</tbody></table></div>`
-        : `<p class="aide">Aucun événement sur la période.</p>`}
+      <h2>${tr("Événements de la période")}</h2>
+      <p class="aide">${tr("Une ouverture vue par plusieurs chauffages (porte d'entrée rattachée à l'entrée et au couloir) n'apparaît qu'une fois, avec toutes les pièces concernées. Cliquez une ouverture ou un réglage manuel pour voir ses courbes : température de la pièce, consigne, extérieur, puissance des chauffages. Le surcroît d'une ouverture n'est chiffré que pour les radiateurs électriques (le poêle n'a pas de mesure de puissance).")}</p>
+      ${r.evenements.length ? `<div class="defilement"><table class="evenements"><thead><tr><th>${tr("Quand")}</th><th>${tr("Événement")}</th><th>${tr("Pièce")}</th><th>${tr("Durée")}</th><th>${tr("Détail")}</th><th>${tr("Surcroît")}</th></tr></thead><tbody>${lignes}</tbody></table></div>`
+        : `<p class="aide">${tr("Aucun événement sur la période.")}</p>`}
     </section>`;
     return `${choix}${resume}${pourquoi}${jours}${repartition}${deperditions}${evenements}`;
   }
 
   /** Cascade (waterfall) : référence → causes → période étudiée, en kWh de chaleur. */
   _cascadeEcart(d) {
-    const noms = { climat: "Climat", manuel: "Manuels", planning: "Planning", gratuits: "Gratuits", fenetres: "Fenêtres", reste: "Non expliqué" };
-    const etapes = [{ nom: "Référence", total: d.reference_kwh }];
+    const noms = traduit({ climat: n_("Climat"), manuel: n_("Manuels"), planning: n_("Planning"), gratuits: n_("Gratuits"), fenetres: n_("Fenêtres"), reste: n_("Non expliqué") });
+    const etapes = [{ nom: tr("Référence"), total: d.reference_kwh }];
     let cumul = d.reference_kwh;
     for (const e of d.effets) { etapes.push({ nom: noms[e.cause] || e.cause, de: cumul, a: cumul + e.kwh, kwh: e.kwh }); cumul += e.kwh; }
-    etapes.push({ nom: "Période", total: d.etudiee_kwh });
+    etapes.push({ nom: tr("Période"), total: d.etudiee_kwh });
     const valeurs = etapes.flatMap((e) => (e.total != null ? [0, e.total] : [e.de, e.a]));
     // Axe tronqué : les causes (quelques kWh) restent lisibles à côté des totaux (centaines de kWh)
     const hautMax = Math.max(...valeurs, 1), basMin = Math.min(...etapes.flatMap((e) => (e.total != null ? [e.total] : [e.de, e.a])));
@@ -2484,44 +2535,44 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const min = Math.max(0, basMin - Math.max((hautMax - basMin) * 0.6, hautMax * 0.04, 1));
     const L = 960, Hh = 260, g = 100, bas = 34, haut = 26, larg = (L - g) / etapes.length;
     const y = (v) => haut + (Hh - haut - bas) * (1 - (v - min) / (max - min));
-    const fr = (v) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+    const fr = (v) => Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: 1 });
     const barres = etapes.map((e, i) => {
       const x = g + i * larg + larg * 0.15, w = larg * 0.7;
       const [v1, v2] = e.total != null ? [min, e.total] : [e.de, e.a];
       const couleur = e.total != null ? "#FF8A3D" : e.kwh >= 0 ? "#E8603C" : "#3DBE7A";
-      const texte = e.total != null ? fr(e.total) : `${e.kwh >= 0 ? "+" : "−"}${Math.abs(e.kwh).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+      const texte = e.total != null ? fr(e.total) : `${e.kwh >= 0 ? "+" : "−"}${Math.abs(e.kwh).toLocaleString(LOCALE(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
       return `<rect x="${x.toFixed(1)}" y="${y(Math.max(v1, v2)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, Math.abs(y(v1) - y(v2))).toFixed(1)}" fill="${couleur}" rx="3"><title>${esc(e.nom)} : ${texte} kWh</title></rect>
         <text x="${(x + w / 2).toFixed(1)}" y="${(y(Math.max(v1, v2)) - 5).toFixed(1)}" text-anchor="middle" class="val">${texte}</text>
         <text x="${(x + w / 2).toFixed(1)}" y="${Hh - 10}" text-anchor="middle" class="axe">${esc(e.nom)}</text>`;
     }).join("");
-    return `<svg class="graphique" viewBox="0 0 ${L} ${Hh}" role="img" aria-label="Écart de chaleur par cause, en kWh">
+    return `<svg class="graphique" viewBox="0 0 ${L} ${Hh}" role="img" aria-label="${tr("Écart de chaleur par cause, en kWh")}">
       <line x1="${g}" x2="${L}" y1="${Hh - bas}" y2="${Hh - bas}" class="zero"/>
       <text x="${g - 8}" y="${y(max) + 4}" text-anchor="end" class="axe">${fr(max)} kWh</text>
       <text x="${g - 8}" y="${Hh - bas + 4}" text-anchor="end" class="axe">${fr(min)} kWh</text>${barres}</svg>
-      <p class="legende">Axe tronqué à ${fr(min)} kWh pour rendre les causes lisibles. <span class="pastille" style="background:#E8603C"></span> hausse <span class="pastille" style="background:#3DBE7A"></span> baisse</p>`;
+      <p class="legende">${tr("Axe tronqué à {valeur} kWh pour rendre les causes lisibles.", { valeur: fr(min) })} <span class="pastille" style="background:#E8603C"></span> ${tr("hausse")} <span class="pastille" style="background:#3DBE7A"></span> ${tr("baisse")}</p>`;
   }
 
   /** Barres de chaleur par jour et courbe des degrés-jours. */
   _graphiqueJours(jours) {
-    if (!jours?.length) return `<p class="aide">Pas de données sur la période.</p>`;
+    if (!jours?.length) return `<p class="aide">${tr("Pas de données sur la période.")}</p>`;
     const L = 960, Hh = 240, g = 84, d = 60, bas = 30, haut = 16;
     const maxK = Math.max(1, ...jours.map((j) => j.chaleur_kwh)), maxD = Math.max(1, ...jours.map((j) => j.dju || 0));
     const larg = (L - g - d) / jours.length;
     const yK = (v) => haut + (Hh - haut - bas) * (1 - v / maxK), yD = (v) => haut + (Hh - haut - bas) * (1 - v / maxD);
-    const fr = (v, n = 1) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: n });
+    const fr = (v, n = 1) => Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: n });
     const serre = jours.length > 14;
     const barres = jours.map((j, i) => {
       const x = g + i * larg + larg * 0.15;
-      return `<rect x="${x.toFixed(1)}" y="${yK(j.chaleur_kwh).toFixed(1)}" width="${(larg * 0.7).toFixed(1)}" height="${(Hh - bas - yK(j.chaleur_kwh)).toFixed(1)}" fill="#FF8A3D" rx="2"><title>${j.j} : ${fr(j.chaleur_kwh)} kWh de chaleur, ${fr(j.dju ?? 0)} degrés-jours, extérieur ${fr(j.t_ext ?? 0)} °C</title></rect>
-        ${!serre || i % Math.ceil(jours.length / 10) === 0 ? `<text x="${(x + larg * 0.35).toFixed(1)}" y="${Hh - 10}" text-anchor="middle" class="axe">${new Date(`${j.j}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "numeric" })}</text>` : ""}`;
+      return `<rect x="${x.toFixed(1)}" y="${yK(j.chaleur_kwh).toFixed(1)}" width="${(larg * 0.7).toFixed(1)}" height="${(Hh - bas - yK(j.chaleur_kwh)).toFixed(1)}" fill="#FF8A3D" rx="2"><title>${j.j} : ${tr("{chaleur} kWh de chaleur, {dju} degrés-jours, extérieur {exterieur} °C", { chaleur: fr(j.chaleur_kwh), dju: fr(j.dju ?? 0), exterieur: fr(j.t_ext ?? 0) })}</title></rect>
+        ${!serre || i % Math.ceil(jours.length / 10) === 0 ? `<text x="${(x + larg * 0.35).toFixed(1)}" y="${Hh - 10}" text-anchor="middle" class="axe">${new Date(`${j.j}T12:00:00`).toLocaleDateString(LOCALE(), { day: "numeric", month: "numeric" })}</text>` : ""}`;
     }).join("");
     const points = jours.filter((j) => j.dju != null).map((j) => `${(g + jours.indexOf(j) * larg + larg / 2).toFixed(1)},${yD(j.dju).toFixed(1)}`).join(" ");
-    return `<svg class="graphique" viewBox="0 0 ${L} ${Hh}" role="img" aria-label="Chaleur par jour et degrés-jours">
+    return `<svg class="graphique" viewBox="0 0 ${L} ${Hh}" role="img" aria-label="${tr("Chaleur par jour et degrés-jours")}">
       <text x="${g - 6}" y="${yK(maxK) + 4}" text-anchor="end" class="axe">${fr(maxK, 0)} kWh</text>
       <text x="${L - d + 6}" y="${yD(maxD) + 4}" class="axe dju">${fr(maxD, 0)} DJ</text>
       <line x1="${g}" x2="${L - d}" y1="${Hh - bas}" y2="${Hh - bas}" class="zero"/>${barres}
       <polyline points="${points}" fill="none" stroke="#5B8DEF" stroke-width="2"/></svg>
-      <p class="legende"><span class="pastille" style="background:#FF8A3D"></span> chaleur fournie (kWh) <span class="pastille" style="background:#5B8DEF"></span> degrés-jours</p>`;
+      <p class="legende"><span class="pastille" style="background:#FF8A3D"></span> ${tr("chaleur fournie (kWh)")} <span class="pastille" style="background:#5B8DEF"></span> ${tr("degrés-jours")}</p>`;
   }
 
   /** Courbes d'un événement : pièce, consigne, extérieur, puissance ; fenêtre ombrée. */
@@ -2536,7 +2587,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const puissance = {};
     for (const lignes of chauffages) for (const l of lignes) if (l[3] != null) puissance[l[0]] = (puissance[l[0]] || 0) + l[3];
     const ts = [...temp.map((l) => l[1]), ...consigne.map((l) => l[2]), ...ext.map((l) => l[1])];
-    if (!ts.length) return `<p class="aide">Pas de détail enregistré pour ce moment (détail gardé 31 jours).</p>`;
+    if (!ts.length) return `<p class="aide">${tr("Pas de détail enregistré pour ce moment (détail gardé 31 jours).")}</p>`;
     const tMin = Math.floor(Math.min(...ts) - 1), tMax = Math.ceil(Math.max(...ts) + 1);
     const pMax = Math.max(500, ...Object.values(puissance));
     const yT = (v) => haut + (Hh - haut - bas) * (1 - (v - tMin) / (tMax - tMin)), yP = (v) => haut + (Hh - haut - bas) * (1 - v / pMax);
@@ -2546,8 +2597,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const zone = ev.fin ? `<rect x="${x(ev.debut).toFixed(1)}" y="${haut}" width="${Math.max(2, x(ev.fin) - x(ev.debut)).toFixed(1)}" height="${Hh - haut - bas}" fill="${ev.type === "fenetre" ? "#5B8DEF" : "#B48CF2"}" opacity=".15"/>` : "";
     const heures = [];
     for (let t = Math.ceil(t0 / 3600000) * 3600000; t <= t1; t += 3600000) heures.push(t);
-    const fr = (v) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-    return `<svg class="graphique" viewBox="0 0 ${L} ${Hh}" role="img" aria-label="Courbes de l'événement">
+    const fr = (v) => Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: 1 });
+    return `<svg class="graphique" viewBox="0 0 ${L} ${Hh}" role="img" aria-label="${tr("Courbes de l'événement")}">
       ${zone}
       ${aireTxt ? `<polygon points="${aireTxt}" fill="#FF8A3D" opacity=".28"/>` : ""}
       ${ext.length ? `<polyline points="${ligne(ext, (l) => yT(l[1]))}" fill="none" stroke="#9AA0A6" stroke-width="1.5" stroke-dasharray="2 3"/>` : ""}
@@ -2559,28 +2610,28 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       <text x="${L - d + 6}" y="${yP(pMax) + 4}" class="axe">${fr(pMax / 1000)} kW</text>
       ${heures.map((t) => `<text x="${x(t).toFixed(1)}" y="${Hh - 8}" text-anchor="middle" class="axe">${new Date(t).getHours()} h</text>`).join("")}
     </svg>
-    <p class="legende"><span class="pastille" style="background:#E8603C"></span> température de la pièce <span class="pastille" style="background:#5B8DEF"></span> consigne <span class="pastille" style="background:#9AA0A6"></span> extérieur <span class="pastille" style="background:#FF8A3D"></span> puissance électrique <span class="pastille" style="background:${ev.type === "fenetre" ? "#5B8DEF" : "#B48CF2"};opacity:.4"></span> ${ev.type === "fenetre" ? "ouverture (fenêtre, porte)" : "réglage manuel"}</p>`;
+    <p class="legende"><span class="pastille" style="background:#E8603C"></span> ${tr("température de la pièce")} <span class="pastille" style="background:#5B8DEF"></span> ${tr("consigne")} <span class="pastille" style="background:#9AA0A6"></span> ${tr("extérieur")} <span class="pastille" style="background:#FF8A3D"></span> ${tr("puissance électrique")} <span class="pastille" style="background:${ev.type === "fenetre" ? "#5B8DEF" : "#B48CF2"};opacity:.4"></span> ${ev.type === "fenetre" ? tr("ouverture (fenêtre, porte)") : tr("réglage manuel")}</p>`;
   }
 
   /** Forçage du chauffe-eau (0.14.3) : durée proposée, fin anticipée, lancer / arrêter. */
   _rendreForcage(relais) {
     const id = esc(relais.entity_id);
     const forcage = this._etat?.forcages?.[relais.entity_id];
-    const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const heure = (t) => new Date(t).toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" });
     const duree = relais.forcage_min ?? 60;
-    const libelleDuree = duree >= 60 ? `${(duree / 60).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} h` : `${duree} min`;
+    const libelleDuree = duree >= 60 ? `${(duree / 60).toLocaleString(LOCALE(), { maximumFractionDigits: 2 })} h` : `${duree} min`;
     return `<div class="cond cond-large">
-      <span class="titre-cond">Forçage</span>
-      <p class="aide">Lance la chauffe tout de suite, sans attendre le surplus solaire ni les heures creuses. Pendant le forçage, la cascade ne touche pas au chauffe-eau et sa consommation est retirée du surplus des autres équipements. L'énergie est comptée à part (« Chauffe-eau forcé ») dans les coûts.</p>
+      <span class="titre-cond">${tr("Forçage")}</span>
+      <p class="aide">${tr("Lance la chauffe tout de suite, sans attendre le surplus solaire ni les heures creuses. Pendant le forçage, la cascade ne touche pas au chauffe-eau et sa consommation est retirée du surplus des autres équipements. L'énergie est comptée à part (« Chauffe-eau forcé ») dans les coûts.")}</p>
       <div class="ligne gauche">
-        <label class="champ col"><span>Durée du forçage</span><span class="ligne gauche saisie-unite"><input type="number" step="5" min="5" max="720" value="${duree}" data-champ="relais" data-id="${id}" data-cle="forcage_min" class="court"><span>min</span></span></label>
-        <label class="champ"><input type="checkbox" ${relais.forcage_fin_chaude !== false ? "checked" : ""} data-champ="relais" data-id="${id}" data-cle="forcage_fin_chaude"><span>Arrêter plus tôt quand l'eau est chaude (indicateur, ou plus de consommation sur le capteur de puissance)</span></label>
+        <label class="champ col"><span>${tr("Durée du forçage")}</span><span class="ligne gauche saisie-unite"><input type="number" step="5" min="5" max="720" value="${duree}" data-champ="relais" data-id="${id}" data-cle="forcage_min" class="court"><span>min</span></span></label>
+        <label class="champ"><input type="checkbox" ${relais.forcage_fin_chaude !== false ? "checked" : ""} data-champ="relais" data-id="${id}" data-cle="forcage_fin_chaude"><span>${tr("Arrêter plus tôt quand l'eau est chaude (indicateur, ou plus de consommation sur le capteur de puissance)")}</span></label>
       </div>
       ${forcage
-        ? `<p class="decision"><strong class="statut">Forçage en cours</strong> jusqu'à ${heure(forcage.fin)} (reste ${forcage.restant_min} min).</p>
-           ${this._boutonAttente("arreter-forcage", "Arrêter le forçage", "Arrêt…", "petit danger").replace('data-action="arreter-forcage"', `data-action="arreter-forcage" data-id="${id}"`)}`
-        : `${this._boutonAttente("forcer-relais", `Forcer la chauffe (${libelleDuree})`, "Démarrage…", "principal petit").replace('data-action="forcer-relais"', `data-action="forcer-relais" data-id="${id}"`)}`}
-      <small class="aide">Aussi depuis un tableau de bord ou une automatisation : interrupteur « Forçage … » de l'intégration, ou action « Forcer la chauffe » (durée au choix).</small>
+        ? `<p class="decision"><strong class="statut">${tr("Forçage en cours")}</strong> ${tr("jusqu'à {heure} (reste {minutes} min).", { heure: heure(forcage.fin), minutes: forcage.restant_min })}</p>
+           ${this._boutonAttente("arreter-forcage", tr("Arrêter le forçage"), tr("Arrêt…"), "petit danger").replace('data-action="arreter-forcage"', `data-action="arreter-forcage" data-id="${id}"`)}`
+        : `${this._boutonAttente("forcer-relais", tr("Forcer la chauffe ({duree})", { duree: libelleDuree }), tr("Démarrage…"), "principal petit").replace('data-action="forcer-relais"', `data-action="forcer-relais" data-id="${id}"`)}`}
+      <small class="aide">${tr("Aussi depuis un tableau de bord ou une automatisation : interrupteur « Forçage … » de l'intégration, ou action « Forcer la chauffe » (durée au choix).")}</small>
     </div>`;
   }
 
@@ -2595,12 +2646,12 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       return `<button class="element ${p.id === this._sel.planning ? "actif" : ""}" data-action="choisir-planning" data-valeur="${esc(p.id)}">
         <span class="ligne"><strong>${esc(p.nom)}</strong><small>${p.jours.map((j) => JOURS_COURTS[j]).join(" ")}</small></span>
         ${this._frise(p.plages[jourApercu])}
-        <small class="aide">${utilise.length ? esc(utilise.join(" · ")) : "Non utilisé"}</small></button>`;
+        <small class="aide">${utilise.length ? esc(utilise.join(" · ")) : tr("Non utilisé")}</small></button>`;
     }).join("");
     const planning = this._planning();
     return `<div class="deux-colonnes">
-      <aside class="carte liste"><div class="ligne"><h2>Plannings</h2><button class="principal petit" data-action="nouveau-planning">+ Nouveau</button></div>${liste || `<p class="aide">Aucun planning.</p>`}</aside>
-      <div class="pile">${planning ? this._rendreEditeurPlanning(planning) : `<div class="carte"><p class="aide">Créez un premier planning.</p></div>`}</div>
+      <aside class="carte liste"><div class="ligne"><h2>${tr("Plannings")}</h2><button class="principal petit" data-action="nouveau-planning">${tr("+ Nouveau")}</button></div>${liste || `<p class="aide">${tr("Aucun planning.")}</p>`}</aside>
+      <div class="pile">${planning ? this._rendreEditeurPlanning(planning) : `<div class="carte"><p class="aide">${tr("Créez un premier planning.")}</p></div>`}</div>
     </div>`;
   }
 
@@ -2619,11 +2670,11 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       return `<div class="plage">
         <div class="plage-haut"><span class="pastille" style="background:${couleurPlage(pl)}"></span>
           <span class="aide">${i === 0 ? "Fixe · " : ""}→ ${texteHeure(fin)}</span>
-          ${i === 0 ? "" : `<button class="icone" data-action="supprimer-plage" data-index="${i}" aria-label="Supprimer la plage de ${texteHeure(pl.debut)}">✕</button>`}</div>
+          ${i === 0 ? "" : `<button class="icone" data-action="supprimer-plage" data-index="${i}" aria-label="${tr("Supprimer la plage de {heure}", { heure: texteHeure(pl.debut) })}">✕</button>`}</div>
         <div class="plage-bas">
-          <label><span class="sr">Heure de début</span><input type="time" step="60" value="${versHeure(pl.debut)}" ${i === 0 ? "disabled" : ""} data-champ="plage-heure" data-index="${i}"></label>
-          <label><span class="sr">Température</span><input type="number" step="0.5" min="5" max="35" value="${pl.temperature}" data-champ="plage-temperature" data-index="${i}" ${pl.arret ? "disabled" : ""}></label><span class="aide">°C</span></div>
-        <label class="champ arret-plage"><input type="checkbox" ${pl.arret ? "checked" : ""} data-champ="plage-arret" data-index="${i}"><span>Arrêt sur cette plage</span></label>
+          <label><span class="sr">${tr("Heure de début")}</span><input type="time" step="60" value="${versHeure(pl.debut)}" ${i === 0 ? "disabled" : ""} data-champ="plage-heure" data-index="${i}"></label>
+          <label><span class="sr">${tr("Température")}</span><input type="number" step="0.5" min="5" max="35" value="${pl.temperature}" data-champ="plage-temperature" data-index="${i}" ${pl.arret ? "disabled" : ""}></label><span class="aide">°C</span></div>
+        <label class="champ arret-plage"><input type="checkbox" ${pl.arret ? "checked" : ""} data-champ="plage-arret" data-index="${i}"><span>${tr("Arrêt sur cette plage")}</span></label>
         ${erreurs[i] ? `<span class="erreur-champ">${esc(erreurs[i])}</span>` : ""}
       </div>`;
     }).join("");
@@ -2632,24 +2683,24 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const grande = plages.length ? `<div class="frise-jour">${plages.map((pl, i) => {
       const finPl = i + 1 < plages.length ? plages[i + 1].debut : 1440;
       return `<div style="width:${((finPl - pl.debut) / 1440) * 100}%;background:${couleurPlage(pl)}"><strong>${textePlage(pl)}</strong><small>${texteHeure(pl.debut)}</small></div>`;
-    }).join("")}${this._sel.jour === aujourdhui ? `<span class="maintenant" style="left:${(maintenant / 1440) * 100}%" title="Maintenant"></span>` : ""}</div>` : "";
+    }).join("")}${this._sel.jour === aujourdhui ? `<span class="maintenant" style="left:${(maintenant / 1440) * 100}%" title="${tr("Maintenant")}"></span>` : ""}</div>` : "";
     return `<section class="carte">
         <div class="ligne">
-          <label class="champ grand"><span class="sr">Nom du planning</span><input value="${esc(p.nom)}" data-champ="planning-nom"></label>
-          <button data-action="dupliquer-planning">Dupliquer</button>
-          <button class="danger" data-action="supprimer-planning">Supprimer</button>
+          <label class="champ grand"><span class="sr">${tr("Nom du planning")}</span><input value="${esc(p.nom)}" data-champ="planning-nom"></label>
+          <button data-action="dupliquer-planning">${tr("Dupliquer")}</button>
+          <button class="danger" data-action="supprimer-planning">${tr("Supprimer")}</button>
         </div>
-        <h3>Jours d'application</h3><div class="puces">${jours}</div>
-        <p class="aide">Dans un programme saisonnier, un jour ne peut recevoir qu'un seul planning.</p>
+        <h3>${tr("Jours d'application")}</h3><div class="puces">${jours}</div>
+        <p class="aide">${tr("Dans un programme saisonnier, un jour ne peut recevoir qu'un seul planning.")}</p>
         <div class="semaine">${semaine}</div>
       </section>
       ${p.jours.length ? `<section class="carte">
         <div class="onglets-jours">${onglets}</div>
-        <div class="ligne"><h2>${JOURS[this._sel.jour]}</h2><button class="lien" data-action="copier-jour">Copier vers les autres jours</button></div>
+        <div class="ligne"><h2>${JOURS[this._sel.jour]}</h2><button class="lien" data-action="copier-jour">${tr("Copier vers les autres jours")}</button></div>
         ${grande}
-        <div class="plages grille-plages">${lignes}<button class="ajout ajout-plage" data-action="ajouter-plage">+ Ajouter une plage</button></div>
-        <p class="aide">Saisissez l'heure de début (pas de 1 minute) et la température. Chaque plage se termine au début de la suivante, la dernière à 23h59 ; la première commence toujours à 00h00.</p>
-        <p class="aide"><strong>Arrêt</strong> : le chauffage reçoit son action d'arrêt pendant la plage (éteint, ou hors-gel s'il est réglé ainsi), par exemple une climatisation inutile la nuit. Un réglage fait à la main sur le thermostat (marche, arrêt, température) reste appliqué jusqu'au début de la plage suivante.</p>
+        <div class="plages grille-plages">${lignes}<button class="ajout ajout-plage" data-action="ajouter-plage">${tr("+ Ajouter une plage")}</button></div>
+        <p class="aide">${tr("Saisissez l'heure de début (pas de 1 minute) et la température. Chaque plage se termine au début de la suivante, la dernière à 23h59 ; la première commence toujours à 00h00.")}</p>
+        <p class="aide"><strong>${tr("Arrêt")}</strong> ${tr(": le chauffage reçoit son action d'arrêt pendant la plage (éteint, ou hors-gel s'il est réglé ainsi), par exemple une climatisation inutile la nuit. Un réglage fait à la main sur le thermostat (marche, arrêt, température) reste appliqué jusqu'au début de la plage suivante.")}</p>
       </section>` : ""}`;
   }
 
@@ -2661,7 +2712,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const liste = c.programmes.map((p) => `<button class="element ${p.id === this._sel.programme ? "actif" : ""}" data-action="choisir-programme" data-valeur="${esc(p.id)}">
         <span class="ligne"><strong>${esc(p.nom)}</strong><small>${esc(NOMS_SAISONS[p.saison] || p.saison)}</small></span></button>`).join("");
     const p = this._programme();
-    let editeur = `<div class="carte"><p class="aide">Créez un premier programme saisonnier.</p></div>`;
+    let editeur = `<div class="carte"><p class="aide">${tr("Créez un premier programme saisonnier.")}</p></div>`;
     if (p) {
       const lignes = JOURS.map((nom, j) => {
         const possibles = c.plannings.filter((pl) => pl.jours.includes(j));
@@ -2669,26 +2720,26 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const planning = c.plannings.find((pl) => pl.id === choix);
         return `<div class="semaine-ligne"><span>${JOURS_COURTS[j]}</span>
           <select data-champ="programme-jour" data-jour="${j}">
-            <option value="">— Aucun (chauffage arrêté) —</option>
+            <option value="">${tr("— Aucun (chauffage arrêté) —")}</option>
             ${possibles.map((pl) => `<option value="${esc(pl.id)}" ${pl.id === choix ? "selected" : ""}>${esc(pl.nom)}</option>`).join("")}
           </select>${this._frise(planning?.plages[j], 20, true)}</div>`;
       }).join("");
       const manquants = JOURS.filter((_, j) => !p.jours[j]);
       editeur = `<section class="carte">
         <div class="ligne">
-          <label class="champ grand"><span class="sr">Nom du programme</span><input value="${esc(p.nom)}" data-champ="programme-nom"></label>
-          <label class="champ"><span>Saison</span><select data-champ="programme-saison">${SAISONS.map(([s, n]) => `<option value="${s}" ${s === p.saison ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-          <button data-action="dupliquer-programme">Dupliquer</button>
-          <button class="danger" data-action="supprimer-programme">Supprimer</button>
+          <label class="champ grand"><span class="sr">${tr("Nom du programme")}</span><input value="${esc(p.nom)}" data-champ="programme-nom"></label>
+          <label class="champ"><span>${tr("Saison")}</span><select data-champ="programme-saison">${SAISONS.map(([s, n]) => `<option value="${s}" ${s === p.saison ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+          <button data-action="dupliquer-programme">${tr("Dupliquer")}</button>
+          <button class="danger" data-action="supprimer-programme">${tr("Supprimer")}</button>
         </div>
-        <h3>Planning de chaque jour</h3>
+        <h3>${tr("Planning de chaque jour")}</h3>
         <div class="programme">${lignes}</div>
-        ${manquants.length ? `<p class="avertissement">Jours sans planning (chauffage arrêté) : ${manquants.map(esc).join(", ")}.</p>` : ""}
-        <p class="aide">Seuls les plannings qui s'appliquent à ce jour sont proposés.</p>
+        ${manquants.length ? `<p class="avertissement">${tr("Jours sans planning (chauffage arrêté) : {jours}.", { jours: manquants.map(esc).join(", ") })}</p>` : ""}
+        <p class="aide">${tr("Seuls les plannings qui s'appliquent à ce jour sont proposés.")}</p>
       </section>`;
     }
     return `<div class="deux-colonnes">
-      <aside class="carte liste"><div class="ligne"><h2>Programmes</h2><button class="principal petit" data-action="nouveau-programme">+ Nouveau</button></div>${liste || `<p class="aide">Aucun programme.</p>`}</aside>
+      <aside class="carte liste"><div class="ligne"><h2>${tr("Programmes")}</h2><button class="principal petit" data-action="nouveau-programme">${tr("+ Nouveau")}</button></div>${liste || `<p class="aide">${tr("Aucun programme.")}</p>`}</aside>
       <div class="pile">${editeur}</div></div>`;
   }
 
@@ -2703,7 +2754,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         <span class="ligne"><strong>${esc(m.nom)}</strong><small>${nb} chauffage${nb > 1 ? "s" : ""}</small></span></button>`;
     }).join("");
     const m = this._modele();
-    let editeur = `<div class="carte"><p class="aide">Créez un premier modèle.</p></div>`;
+    let editeur = `<div class="carte"><p class="aide">${tr("Créez un premier modèle.")}</p></div>`;
     if (m) {
       const lignes = SAISONS.map(([s, nom]) => {
         // Tous les programmes sont proposés : d'abord ceux créés pour cette saison,
@@ -2717,25 +2768,25 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         ].join("");
         const hvac = m.modes_hvac[s] || (s === "summer" ? "cool" : "heat");
         return `<tr><th scope="row">${nom}</th>
-          <td><select data-champ="modele-programme" data-saison="${s}"><option value="">— Aucun (arrêt) —</option>
+          <td><select data-champ="modele-programme" data-saison="${s}"><option value="">${tr("— Aucun (arrêt) —")}</option>
             ${groupes}</select></td>
           <td><select data-champ="modele-hvac" data-saison="${s}">${MODES_HVAC.map(([v, n]) => `<option value="${v}" ${v === hvac ? "selected" : ""}>${n}</option>`).join("")}</select></td></tr>`;
       }).join("");
       const utilisateurs = c.chauffages.filter((ch) => ch.modele_id === m.id).map((ch) => this._nomChauffage(ch));
       editeur = `<section class="carte">
         <div class="ligne">
-          <label class="champ grand"><span class="sr">Nom du modèle</span><input value="${esc(m.nom)}" data-champ="modele-nom"></label>
-          <button data-action="dupliquer-modele">Dupliquer</button>
-          <button class="danger" data-action="supprimer-modele">Supprimer</button>
+          <label class="champ grand"><span class="sr">${tr("Nom du modèle")}</span><input value="${esc(m.nom)}" data-champ="modele-nom"></label>
+          <button data-action="dupliquer-modele">${tr("Dupliquer")}</button>
+          <button class="danger" data-action="supprimer-modele">${tr("Supprimer")}</button>
         </div>
-        <table><thead><tr><th>Saison</th><th>Programme saisonnier</th><th>Mode</th></tr></thead><tbody>${lignes}</tbody></table>
-        <p class="aide">Une saison sans programme arrête les chauffages de ce modèle. Une clim réversible chauffe en mode Chauffage et climatise en mode Climatisation ; un appareil sans climatisation reste en chauffage.</p>
-        <h3>Chauffages qui utilisent ce modèle</h3>
-        <p>${utilisateurs.length ? utilisateurs.map(esc).join(", ") : `<span class="aide">Aucun.</span>`}</p>
+        <table><thead><tr><th>${tr("Saison")}</th><th>${tr("Programme saisonnier")}</th><th>${tr("Mode")}</th></tr></thead><tbody>${lignes}</tbody></table>
+        <p class="aide">${tr("Une saison sans programme arrête les chauffages de ce modèle. Une clim réversible chauffe en mode Chauffage et climatise en mode Climatisation ; un appareil sans climatisation reste en chauffage.")}</p>
+        <h3>${tr("Chauffages qui utilisent ce modèle")}</h3>
+        <p>${utilisateurs.length ? utilisateurs.map(esc).join(", ") : `<span class="aide">${tr("Aucun.")}</span>`}</p>
       </section>`;
     }
     return `<div class="deux-colonnes">
-      <aside class="carte liste"><div class="ligne"><h2>Modèles</h2><button class="principal petit" data-action="nouveau-modele">+ Nouveau</button></div>${liste || `<p class="aide">Aucun modèle.</p>`}</aside>
+      <aside class="carte liste"><div class="ligne"><h2>${tr("Modèles")}</h2><button class="principal petit" data-action="nouveau-modele">${tr("+ Nouveau")}</button></div>${liste || `<p class="aide">${tr("Aucun modèle.")}</p>`}</aside>
       <div class="pile">${editeur}</div></div>`;
   }
 
@@ -2750,26 +2801,26 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const c = this._config;
     const manques = [];
     const existe = (e) => e && this._hass.states[e] !== undefined;
-    if (!existe(ch.entity_id)) manques.push("Thermostat introuvable dans Home Assistant");
+    if (!existe(ch.entity_id)) manques.push(tr("Thermostat introuvable dans Home Assistant"));
     if (ch.exclu) return manques;
     const modele = c.modeles.find((m) => m.id === ch.modele_id);
-    if (!ch.modele_id) manques.push("Aucun modèle affecté (onglet Chauffages, champ « Modèle »)");
-    else if (!modele) manques.push("Le modèle affecté n'existe plus");
+    if (!ch.modele_id) manques.push(tr("Aucun modèle affecté (onglet Chauffages, champ « Modèle »)"));
+    else if (!modele) manques.push(tr("Le modèle affecté n'existe plus"));
     if (modele) {
       for (const [saison, nom] of SAISONS) {
         if ((modele.modes_hvac?.[saison] || "heat") === "off") continue;
         const programme = c.programmes.find((p) => p.id === modele.programmes?.[saison]);
         if (!programme) {
-          manques.push(`Modèle « ${modele.nom} » : aucun programme pour la saison ${nom}`);
+          manques.push(tr("Modèle « {modele} » : aucun programme pour la saison {saison}", { modele: modele.nom, saison: nom }));
           continue;
         }
         const jours = [0, 1, 2, 3, 4, 5, 6].filter((j) => !c.plannings.some((pl) => pl.id === programme.jours?.[String(j)]));
-        if (jours.length) manques.push(`Programme « ${programme.nom} » : jours sans planning (${jours.map((j) => JOURS_COURTS[j]).join(", ")})`);
+        if (jours.length) manques.push(tr("Programme « {programme} » : jours sans planning ({jours})", { programme: programme.nom, jours: jours.map((j) => JOURS_COURTS[j]).join(", ") }));
       }
     }
-    for (const o of ch.ouvertures || []) if (!existe(o)) manques.push(`Capteur d'ouverture introuvable : ${o}`);
-    if (ch.actionneur?.entity_id && !existe(ch.actionneur.entity_id)) manques.push(`Actionneur introuvable : ${ch.actionneur.entity_id}`);
-    if (ch.solaire?.participe && !(Number(ch.solaire.puissance_w) > 0)) manques.push("Surplus solaire : puissance non renseignée");
+    for (const o of ch.ouvertures || []) if (!existe(o)) manques.push(tr("Capteur d'ouverture introuvable : {entite}", { entite: o }));
+    if (ch.actionneur?.entity_id && !existe(ch.actionneur.entity_id)) manques.push(tr("Actionneur introuvable : {entite}", { entite: ch.actionneur.entity_id }));
+    if (ch.solaire?.participe && !(Number(ch.solaire.puissance_w) > 0)) manques.push(tr("Surplus solaire : puissance non renseignée"));
     return manques;
   }
 
@@ -2785,7 +2836,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const disponibles = Object.keys(this._hass.states).filter((e) => e.startsWith("climate.") && !geres.has(e)).sort();
     const element = (ch) => {
       const manques = this._manquesChauffage(ch).length;
-      const statut = manques ? `À compléter (${manques})` : ch.exclu ? "Exclu" : !ch.zone_active ? "Hors service" : !ch.suit_absence ? "Ignore l'absence" : "";
+      const statut = manques ? tr("À compléter ({n})", { n: manques }) : ch.exclu ? tr("Exclu") : !ch.zone_active ? tr("Hors service") : !ch.suit_absence ? tr("Ignore l'absence") : "";
       const a = this._hass.states[ch.entity_id]?.attributes || {};
       const point = ch.exclu ? "border:1px solid #7D8695" : `background:${a.hvac_action === "heating" ? couleur(a.temperature ?? 21) : "#5B6472"}`;
       const temperature = a.current_temperature != null ? `${String(a.current_temperature).replace(".", ",")}°` : "";
@@ -2801,14 +2852,14 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     }
     const liste = [...groupes.entries()]
       .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
-      .map(([piece, chs]) => `<span class="cap">${esc(piece || "Sans pièce")}</span>${chs
+      .map(([piece, chs]) => `<span class="cap">${esc(piece || tr("Sans pièce"))}</span>${chs
         .sort((a, b) => this._nomChauffage(a).localeCompare(this._nomChauffage(b))).map(element).join("")}`).join("");
-    const ajout = disponibles.length ? `<div class="ligne"><select id="nouveau-chauffage" aria-label="Thermostat à ajouter">${disponibles.map((e) => `<option value="${esc(e)}">${esc(this._hass.states[e].attributes.friendly_name || e)}</option>`).join("")}</select>
-      <button class="petit" data-action="ajouter-chauffage">Ajouter</button></div>` : `<p class="aide">Tous les thermostats sont déjà gérés.</p>`;
+    const ajout = disponibles.length ? `<div class="ligne"><select id="nouveau-chauffage" aria-label="${tr("Thermostat à ajouter")}">${disponibles.map((e) => `<option value="${esc(e)}">${esc(this._hass.states[e].attributes.friendly_name || e)}</option>`).join("")}</select>
+      <button class="petit" data-action="ajouter-chauffage">${tr("Ajouter")}</button></div>` : `<p class="aide">${tr("Tous les thermostats sont déjà gérés.")}</p>`;
     const ch = this._chauffage();
     return `<div class="deux-colonnes">
-      <aside class="carte liste"><h2>Chauffages gérés</h2>${liste || `<p class="aide">Aucun chauffage géré.</p>`}<h3>Ajouter un thermostat</h3>${ajout}</aside>
-      <div class="pile">${ch ? this._rendreEditeurChauffage(ch) : `<div class="carte"><p class="aide">Ajoutez un thermostat à gérer.</p></div>`}</div></div>`;
+      <aside class="carte liste"><h2>${tr("Chauffages gérés")}</h2>${liste || `<p class="aide">${tr("Aucun chauffage géré.")}</p>`}<h3>${tr("Ajouter un thermostat")}</h3>${ajout}</aside>
+      <div class="pile">${ch ? this._rendreEditeurChauffage(ch) : `<div class="carte"><p class="aide">${tr("Ajoutez un thermostat à gérer.")}</p></div>`}</div></div>`;
   }
 
   /** Réglages d'un chauffage. */
@@ -2818,38 +2869,38 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const decision = this._etat?.decisions?.[ch.entity_id];
     const a = etat?.attributes || {};
     const vivant = etat
-      ? `${esc(etat.state)} · ${a.current_temperature ?? "?"} °C mesurés · consigne ${a.temperature ?? "—"} °C${a.target_temp_step ? ` · pas ${a.target_temp_step} °C` : ""}`
-      : "Thermostat introuvable dans Home Assistant";
+      ? `${esc(etat.state)} · ${tr("{temperature} °C mesurés · consigne {consigne} °C", { temperature: a.current_temperature ?? "?", consigne: a.temperature ?? "—" })}${a.target_temp_step ? ` · ${tr("pas {pas} °C", { pas: a.target_temp_step })}` : ""}`
+      : tr("Thermostat introuvable dans Home Assistant");
     const champ = (cle, libelle, valeur, extra = "") => `<label class="champ"><span>${libelle}</span><input type="number" step="0.5" value="${valeur ?? ""}" data-champ="chauffage" data-cle="${cle}" ${extra}> °C</label>`;
     return `<section class="carte">
         <div class="ligne"><div><h2>${esc(this._nomChauffage(ch))}</h2><p class="aide">${esc(ch.entity_id)} · ${vivant}</p></div>
-          <button class="danger" data-action="retirer-chauffage">Retirer de la gestion</button></div>
+          <button class="danger" data-action="retirer-chauffage">${tr("Retirer de la gestion")}</button></div>
         ${(() => {
           const manques = this._manquesChauffage(ch);
-          return manques.length ? `<div class="manques"><strong class="avertissement">À compléter pour que ce chauffage soit entièrement géré :</strong>
+          return manques.length ? `<div class="manques"><strong class="avertissement">${tr("À compléter pour que ce chauffage soit entièrement géré :")}</strong>
             <ul>${manques.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>` : "";
         })()}
         ${this._rendreDecision(ch, decision)}
         <div class="grille3">
-          <label class="champ col"><span>Nom d'affichage</span><input value="${esc(ch.nom || "")}" placeholder="${esc(a.friendly_name || "")}" data-champ="chauffage" data-cle="nom"><small class="aide">Visible seulement dans l'intégration.</small></label>
-          <label class="champ col"><span>Modèle actif</span><select data-champ="chauffage" data-cle="modele_id"><option value="">— Aucun —</option>
+          <label class="champ col"><span>${tr("Nom d'affichage")}</span><input value="${esc(ch.nom || "")}" placeholder="${esc(a.friendly_name || "")}" data-champ="chauffage" data-cle="nom"><small class="aide">${tr("Visible seulement dans l'intégration.")}</small></label>
+          <label class="champ col"><span>${tr("Modèle actif")}</span><select data-champ="chauffage" data-cle="modele_id"><option value="">${tr("— Aucun —")}</option>
             ${this._config.modeles.map((m) => `<option value="${esc(m.id)}" ${m.id === ch.modele_id ? "selected" : ""}>${esc(m.nom)}</option>`).join("")}</select></label>
-          <label class="champ col"><span>Action d'arrêt</span><select data-champ="chauffage" data-cle="action_arret">
-            <option value="off" ${ch.action_arret === "off" ? "selected" : ""}>Éteindre (off)</option>
-            <option value="hors_gel" ${ch.action_arret === "hors_gel" ? "selected" : ""}>Hors-gel (jamais off)</option></select></label>
+          <label class="champ col"><span>${tr("Action d'arrêt")}</span><select data-champ="chauffage" data-cle="action_arret">
+            <option value="off" ${ch.action_arret === "off" ? "selected" : ""}>${tr("Éteindre (off)")}</option>
+            <option value="hors_gel" ${ch.action_arret === "hors_gel" ? "selected" : ""}>${tr("Hors-gel (jamais off)")}</option></select></label>
         </div>
         <div class="grille3">
-          ${champ("temperature_hors_gel", "Température hors-gel", ch.temperature_hors_gel, ch.action_arret === "hors_gel" ? "" : "disabled")}
-          ${champ("consigne_min", "Consigne minimale", ch.consigne_min)}
-          ${champ("consigne_max", "Consigne maximale", ch.consigne_max)}
+          ${champ("temperature_hors_gel", tr("Température hors-gel"), ch.temperature_hors_gel, ch.action_arret === "hors_gel" ? "" : "disabled")}
+          ${champ("consigne_min", tr("Consigne minimale"), ch.consigne_min)}
+          ${champ("consigne_max", tr("Consigne maximale"), ch.consigne_max)}
         </div>
-        <h3 data-rubrique="service">Gestion</h3>
-        <label class="champ"><input type="checkbox" ${ch.zone_active ? "checked" : ""} data-champ="chauffage" data-cle="zone_active"><span>En service</span></label>
-        <p class="aide">Décoché : <strong>arrêt forcé</strong>. Le chauffage reçoit son action d'arrêt (éteint ou hors-gel) quel que soit le mode, et y est remis s'il est rallumé à la main.</p>
-        <label class="champ"><input type="checkbox" ${ch.suit_absence ? "checked" : ""} data-champ="chauffage" data-cle="suit_absence"><span>Suivre le mode Absent</span></label>
-        <p class="aide">Décoché : quand tout le monde est absent, ce chauffage <strong>garde son planning</strong> au lieu de passer à la consigne d'absence.</p>
-        <label class="champ"><input type="checkbox" ${ch.exclu ? "checked" : ""} data-champ="chauffage" data-cle="exclu"><span>Exclure de la gestion</span></label>
-        <p class="aide">Coché : <strong>pilotage manuel</strong> depuis son propre tableau de bord. L'intégration ne lui envoie plus aucune commande, sauf l'arrêt en mode Arrêt.</p>
+        <h3 data-rubrique="service">${tr("Gestion")}</h3>
+        <label class="champ"><input type="checkbox" ${ch.zone_active ? "checked" : ""} data-champ="chauffage" data-cle="zone_active"><span>${tr("En service")}</span></label>
+        <p class="aide">${tr("Décoché :")} <strong>${tr("arrêt forcé")}</strong>${tr(". Le chauffage reçoit son action d'arrêt (éteint ou hors-gel) quel que soit le mode, et y est remis s'il est rallumé à la main.")}</p>
+        <label class="champ"><input type="checkbox" ${ch.suit_absence ? "checked" : ""} data-champ="chauffage" data-cle="suit_absence"><span>${tr("Suivre le mode Absent")}</span></label>
+        <p class="aide">${tr("Décoché : quand tout le monde est absent, ce chauffage")} <strong>${tr("garde son planning")}</strong> ${tr("au lieu de passer à la consigne d'absence.")}</p>
+        <label class="champ"><input type="checkbox" ${ch.exclu ? "checked" : ""} data-champ="chauffage" data-cle="exclu"><span>${tr("Exclure de la gestion")}</span></label>
+        <p class="aide">${tr("Coché :")} <strong>${tr("pilotage manuel")}</strong> ${tr("depuis son propre tableau de bord. L'intégration ne lui envoie plus aucune commande, sauf l'arrêt en mode Arrêt.")}</p>
       </section>
       ${this._rendreConditions(ch, champ)}`;
   }
@@ -2861,17 +2912,17 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const valeur = (cle) => options
       ? `<select data-champ="actionneur" data-cle="${cle}">${options.map((o) => `<option ${o === a[cle] ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
       : `<input value="${esc(a[cle])}" data-champ="actionneur" data-cle="${cle}" class="court">`;
-    return `<h3>Actionneur associé (fil pilote)</h3>
-      <label class="champ col"><span>Entité</span><select data-champ="actionneur" data-cle="entity_id">
+    return `<h3>${tr("Actionneur associé (fil pilote)")}</h3>
+      <label class="champ col"><span>${tr("Entité")}</span><select data-champ="actionneur" data-cle="entity_id">
         ${this._optionsEntites((e) => ["select.", "input_select.", "switch.", "input_boolean."].some((d) => e.startsWith(d)), a?.entity_id || "", "— Aucun —")}</select></label>
-      ${a ? `<div class="ligne gauche"><label class="champ"><span>Quand il chauffe</span>${valeur("valeur_marche")}</label>
-        <label class="champ"><span>À l'arrêt</span>${valeur("valeur_arret")}</label></div>
-      <label class="champ col"><span>Mettre en marche</span><select data-champ="actionneur" data-cle="marche">
+      ${a ? `<div class="ligne gauche"><label class="champ"><span>${tr("Quand il chauffe")}</span>${valeur("valeur_marche")}</label>
+        <label class="champ"><span>${tr("À l'arrêt")}</span>${valeur("valeur_arret")}</label></div>
+      <label class="champ col"><span>${tr("Mettre en marche")}</span><select data-champ="actionneur" data-cle="marche">
         ${MARCHES_ACTIONNEUR.map(([v, l]) => `<option value="${v}" ${v === (a.marche || "chauffe") ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-      <p class="aide">Le thermostat reçoit la consigne ; l'actionneur (module NodOn…) commande la marche réelle du radiateur.</p>
-      <h3>Anticipation du retour</h3>
-      <label class="champ"><span>Préchauffer</span><input type="number" step="5" min="0" value="${ch.preavance_min}" data-champ="chauffage" data-cle="preavance_min"> min avant le retour prévu</label>
-      <p class="aide">Selon l'inertie du chauffage : le planning reprend ce délai avant l'heure de retour prévue des personnes dont le retour est anticipé.</p>`;
+      <p class="aide">${tr("Le thermostat reçoit la consigne ; l'actionneur (module NodOn…) commande la marche réelle du radiateur.")}</p>
+      <h3>${tr("Anticipation du retour")}</h3>
+      <label class="champ"><span>${tr("Préchauffer")}</span><input type="number" step="5" min="0" value="${ch.preavance_min}" data-champ="chauffage" data-cle="preavance_min"> ${tr("min avant le retour prévu")}</label>
+      <p class="aide">${tr("Selon l'inertie du chauffage : le planning reprend ce délai avant l'heure de retour prévue des personnes dont le retour est anticipé.")}</p>`;
   }
 
   /**
@@ -2880,14 +2931,14 @@ class ChauffageIntelligentPanneau extends HTMLElement {
    * modifications non enregistrées.
    */
   _rendreDecision(ch, decision) {
-    if (!decision) return `<p class="decision">Aucune commande envoyée (chauffage exclu ou pas encore enregistré).</p>`;
+    if (!decision) return `<p class="decision">${tr("Aucune commande envoyée (chauffage exclu ou pas encore enregistré).")}</p>`;
     const enregistre = JSON.parse(this._original).chauffages?.find((x) => x.entity_id === ch.entity_id);
     const modifie = !enregistre || JSON.stringify(enregistre) !== JSON.stringify(ch);
-    const heure = this._etat?.lu_a ? this._etat.lu_a.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
-    const mode = { heat: "chauffe", cool: "climatise", off: "éteint" }[decision.hvac_mode] || decision.hvac_mode;
-    return `<p class="decision">Appliqué en ce moment à <strong>${esc(this._nomChauffage(ch))}</strong> : <strong>${esc(mode)}${decision.consigne != null ? ` à ${String(decision.consigne).replace(".", ",")} °C` : ""}</strong><br>
-      <small>Raison : ${esc(decision.raison)}${heure ? ` · lu à ${heure}` : ""}</small>
-      ${modifie ? `<br><small class="avertissement">Vos modifications de cette fiche ne sont pas encore enregistrées : elles seront prises en compte après « Enregistrer ».</small>` : ""}</p>`;
+    const heure = this._etat?.lu_a ? this._etat.lu_a.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+    const mode = traduit({ heat: n_("chauffe"), cool: n_("climatise"), off: n_("éteint") })[decision.hvac_mode] || decision.hvac_mode;
+    return `<p class="decision">${tr("Appliqué en ce moment à")} <strong>${esc(this._nomChauffage(ch))}</strong> : <strong>${esc(mode)}${decision.consigne != null ? ` ${tr("à {consigne} °C", { consigne: Number(decision.consigne).toLocaleString(LOCALE()) })}` : ""}</strong><br>
+      <small>${tr("Raison :")} ${esc(decision.raison)}${heure ? ` · ${tr("lu à {heure}", { heure })}` : ""}</small>
+      ${modifie ? `<br><small class="avertissement">${tr("Vos modifications de cette fiche ne sont pas encore enregistrées : elles seront prises en compte après « Enregistrer ».")}</small>` : ""}</p>`;
   }
 
   /** Conditions d'activation (Tempo, température extérieure) et cycles d'un chauffage. */
@@ -2897,56 +2948,56 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const actif = ch.tempo_grille[couleurT][periode];
         return `<label class="bascule-tempo tempo-${couleurT} ${actif ? "actif" : "coupe"} ${ch.tempo_actif ? "" : "grise"}">
           <input type="checkbox" class="sr" ${actif ? "checked" : ""} ${ch.tempo_actif ? "" : "disabled"} data-champ="tempo" data-couleur="${couleurT}" data-periode="${periode}"
-            aria-label="${libelle} ${periode === "hc" ? "heures creuses" : "heures pleines"}">${actif ? "Actif" : "Coupé"}</label>`;
+            aria-label="${libelle} ${periode === "hc" ? tr("heures creuses") : tr("heures pleines")}">${actif ? tr("Actif") : tr("Coupé")}</label>`;
       }).join("")}`).join("");
     const temp = SAISONS.map(([saison, nom]) => {
       const t = ch.temp_ext[saison] || { critere: "aucun" };
-      const seuil = (cle, valeur) => `<input type="number" step="0.5" value="${valeur ?? ""}" data-champ="temp-ext" data-saison="${saison}" data-cle="${cle}" aria-label="Seuil"> °C`;
+      const seuil = (cle, valeur) => `<input type="number" step="0.5" value="${valeur ?? ""}" data-champ="temp-ext" data-saison="${saison}" data-cle="${cle}" aria-label="${tr("Seuil")}"> °C`;
       return `<div class="plage-temp"><span class="saison">${nom}</span>
         <select data-champ="temp-ext" data-saison="${saison}" data-cle="critere">${CRITERES.map(([v, l]) => `<option value="${v}" ${v === t.critere ? "selected" : ""}>${l}</option>`).join("")}</select>
         ${t.critere === "aucun" ? "" : seuil("seuil", t.seuil)}
-        ${t.critere === "entre" ? `<span>et</span>${seuil("seuil2", t.seuil2)}` : ""}</div>`;
+        ${t.critere === "entre" ? `<span>${tr("et")}</span>${seuil("seuil2", t.seuil2)}` : ""}</div>`;
     }).join("");
     const minutes = (cle, libelle) => `<label class="champ"><span>${libelle}</span><input type="number" step="1" min="0" value="${ch[cle] ?? 0}" data-champ="chauffage" data-cle="${cle}"> min</label>`;
     return `<section class="carte">
-        <h3 class="titre-section">Conditions d'activation</h3>
-        <p class="aide">Une condition non activée est toujours vraie. Si une condition activée est fausse, le chauffage reçoit son action d'arrêt (sauf en mode Arrêt, qui reste prioritaire).</p>
+        <h3 class="titre-section">${tr("Conditions d'activation")}</h3>
+        <p class="aide">${tr("Une condition non activée est toujours vraie. Si une condition activée est fausse, le chauffage reçoit son action d'arrêt (sauf en mode Arrêt, qui reste prioritaire).")}</p>
         <div class="conditions">
           <div class="cond" data-rubrique="tempo">
             <label class="champ titre-cond"><input type="checkbox" ${ch.tempo_actif ? "checked" : ""} data-champ="chauffage" data-cle="tempo_actif"><span>Tempo</span></label>
-            <div class="grille-tempo"><span></span><span class="cap">Creuses</span><span class="cap">Pleines</span>${grille}</div>
-            <label class="champ"><span>Si Tempo est indisponible</span><select data-champ="chauffage" data-cle="tempo_secours" ${ch.tempo_actif ? "" : "disabled"}>
-              <option value="" ${ch.tempo_secours == null ? "selected" : ""}>Réglage général (${this._config.reglages.tempo_indisponible_vrai ? "chauffer" : "ne pas chauffer"})</option>
-              <option value="oui" ${ch.tempo_secours === true ? "selected" : ""}>Chauffer (chauffage de secours)</option>
-              <option value="non" ${ch.tempo_secours === false ? "selected" : ""}>Ne pas chauffer</option>
+            <div class="grille-tempo"><span></span><span class="cap">${tr("Creuses")}</span><span class="cap">${tr("Pleines")}</span>${grille}</div>
+            <label class="champ"><span>${tr("Si Tempo est indisponible")}</span><select data-champ="chauffage" data-cle="tempo_secours" ${ch.tempo_actif ? "" : "disabled"}>
+              <option value="" ${ch.tempo_secours == null ? "selected" : ""}>${this._config.reglages.tempo_indisponible_vrai ? tr("Réglage général (chauffer)") : tr("Réglage général (ne pas chauffer)")}</option>
+              <option value="oui" ${ch.tempo_secours === true ? "selected" : ""}>${tr("Chauffer (chauffage de secours)")}</option>
+              <option value="non" ${ch.tempo_secours === false ? "selected" : ""}>${tr("Ne pas chauffer")}</option>
             </select></label>
           </div>
           <div class="cond" data-rubrique="exterieur">
-            <span class="titre-cond">Température extérieure (par saison)</span>
+            <span class="titre-cond">${tr("Température extérieure (par saison)")}</span>
             ${temp}
-            <p class="aide">Exemple : poêle en hiver « Inférieure à 15 °C » ; climatisation en été « Supérieure à 26 °C ».</p>
+            <p class="aide">${tr("Exemple : poêle en hiver « Inférieure à 15 °C » ; climatisation en été « Supérieure à 26 °C ».")}</p>
           </div>
           <div class="cond">
-            <label class="champ titre-cond"><input type="checkbox" ${ch.invite ? "checked" : ""} data-champ="chauffage" data-cle="invite"><span>Mode invité</span></label>
-            ${champ("consigne_invite", "Consigne (vide = générale)", ch.consigne_invite, ch.invite ? "" : "disabled")}
+            <label class="champ titre-cond"><input type="checkbox" ${ch.invite ? "checked" : ""} data-champ="chauffage" data-cle="invite"><span>${tr("Mode invité")}</span></label>
+            ${champ("consigne_invite", tr("Consigne (vide = générale)"), ch.consigne_invite, ch.invite ? "" : "disabled")}
           </div>
           <div class="cond">
-            <span class="titre-cond">Cycles de l'appareil</span>
+            <span class="titre-cond">${tr("Cycles de l'appareil")}</span>
             <div class="grille-cycles">
-              ${minutes("duree_demarrage", "Démarrage")}
-              ${minutes("duree_arret", "Arrêt")}
-              ${minutes("marche_min", "Marche min.")}
-              ${minutes("arret_min", "Arrêt min.")}
+              ${minutes("duree_demarrage", tr("Démarrage"))}
+              ${minutes("duree_arret", tr("Arrêt"))}
+              ${minutes("marche_min", tr("Marche min."))}
+              ${minutes("arret_min", tr("Arrêt min."))}
             </div>
-            <details class="aide"><summary>Comment fonctionnent les cycles ?</summary>
-              <p>L'intégration ne lit aucun capteur du poêle : elle se fie à l'état du thermostat (allumé ou « off ») et à l'heure de son dernier changement.</p>
+            <details class="aide"><summary>${tr("Comment fonctionnent les cycles ?")}</summary>
+              <p>${tr("L'intégration ne lit aucun capteur du poêle : elle se fie à l'état du thermostat (allumé ou « off ») et à l'heure de son dernier changement.")}</p>
               <ul>
-                <li><strong>Cycle d'arrêt</strong> : après un passage à « off », aucune remise en marche n'est envoyée avant ce nombre de minutes. Si une remise en marche est demandée entre-temps, elle part automatiquement à la fin du délai.</li>
-                <li><strong>Cycle de démarrage</strong> : après une mise en marche, aucun arrêt n'est envoyé avant ce nombre de minutes ; l'arrêt part à la fin du délai.</li>
-                <li><strong>Marche / arrêt minimal</strong> : durée minimale de fonctionnement ou d'arrêt, si elle est plus longue que le cycle.</li>
-                <li>Les changements de consigne (ex. 20 → 18 °C) ne sont jamais retardés. 0 = pas d'attente.</li>
+                <li><strong>${tr("Cycle d'arrêt")}</strong> ${tr(": après un passage à « off », aucune remise en marche n'est envoyée avant ce nombre de minutes. Si une remise en marche est demandée entre-temps, elle part automatiquement à la fin du délai.")}</li>
+                <li><strong>${tr("Cycle de démarrage")}</strong> ${tr(": après une mise en marche, aucun arrêt n'est envoyé avant ce nombre de minutes ; l'arrêt part à la fin du délai.")}</li>
+                <li><strong>${tr("Marche / arrêt minimal")}</strong> ${tr(": durée minimale de fonctionnement ou d'arrêt, si elle est plus longue que le cycle.")}</li>
+                <li>${tr("Les changements de consigne (ex. 20 → 18 °C) ne sont jamais retardés. 0 = pas d'attente.")}</li>
               </ul>
-              <p>Pendant l'attente, la décision affichée indique « En attente : cycle d'arrêt (x min) ».</p>
+              <p>${tr("Pendant l'attente, la décision affichée indique « En attente : cycle d'arrêt (x min) ».")}</p>
             </details>
           </div>
           <div class="cond cond-large">${this._rendreActionneur(ch)}</div>
@@ -2981,12 +3032,12 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const poeles = c.chauffages.map((x) => x.entity_id).filter((e) => e.startsWith("climate.poele"));
     if (!stock.consommateurs.length) {
       if (st["sensor.etat_du_poele"]) {
-        stock.consommateurs.push({ ...consommateurDefaut("sensor.etat_du_poele", "pellets", "chauffe"), nom: "Poêle", taux_h: taux, etats: { chauffe: taux } });
+        stock.consommateurs.push({ ...consommateurDefaut("sensor.etat_du_poele", "pellets", "chauffe"), nom: tr("Poêle"), taux_h: taux, etats: { chauffe: taux } });
       } else if (poeles.length) {
-        stock.consommateurs.push({ ...consommateurDefaut(poeles[0], "pellets"), nom: "Poêle", taux_h: taux, declencheur: "thermostats", thermostats: poeles });
+        stock.consommateurs.push({ ...consommateurDefaut(poeles[0], "pellets"), nom: tr("Poêle"), taux_h: taux, declencheur: "thermostats", thermostats: poeles });
       }
     }
-    this._message = { type: "info", texte: "Valeurs des aides pellets reprises : vérifiez-les puis enregistrez. Le suivi repart du « déjà consommé » repris." };
+    this._message = { type: "info", texte: tr("Valeurs des aides pellets reprises : vérifiez-les puis enregistrez. Le suivi repart du « déjà consommé » repris.") };
   }
 
   /** Stocks de combustible : réglages, livraisons, consommateurs et bilan. */
@@ -2995,8 +3046,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const bilans = Object.fromEntries((this._etat?.stocks || []).map((b) => [b.id, b]));
     const nomEntite = (e) => this._hass.states[e]?.attributes.friendly_name || e;
     const aidesPellets = !!this._hass.states["input_number.poele_stock_initial_sacs"];
-    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d }));
-    const date = (t) => (t ? new Date(`${t}T12:00:00`).toLocaleDateString("fr-FR") : "—");
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
+    const date = (t) => (t ? new Date(`${t}T12:00:00`).toLocaleDateString(LOCALE()) : "—");
     const cartes = c.stocks.map((st) => {
       const id = esc(st.id);
       const unite = ENERGIES_STOCK[st.energie]?.unite || "kg";
@@ -3007,29 +3058,29 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       const champ = (cle, extra = "") => `data-champ="stock" data-id="${id}" data-cle="${cle}" ${extra}`;
       const nombre = (cle, libelle, valeur, uniteAff, conv = "", pas = 1) => `<label class="champ col"><span>${libelle}</span>
         <span class="ligne gauche saisie-unite"><input type="number" step="${pas}" min="0" value="${Math.round(valeur * 1000) / 1000}" ${champ(cle, conv ? `data-cond="${conv}"` : "")}><span>${uniteAff}</span></span></label>`;
-      const chiffres = !b ? `<p class="aide">Bilan disponible après l'enregistrement.</p>` : `<div class="chiffres chiffres-stock">
-          <div class="${b.alerte ? "alerte" : ""}"><strong>${fr(cond ? b.restant_cond : b.restant)}</strong><span>${nomCond} restants${cond ? ` · ${fr(b.restant, 0)} ${unite}` : ""}</span></div>
-          <div><strong>${b.autonomie_jours ?? "—"}</strong><span>jours d'autonomie${b.date_epuisement ? ` · vide le ${date(b.date_epuisement)}` : ""}</span></div>
-          <div><strong>${fr(cond ? b.a_commander_cond : b.a_commander, cond ? 0 : 1)}</strong><span>${nomCond} à commander${b.jours_fin_saison != null ? ` · ${b.jours_fin_saison} j avant la fin de saison` : ""}</span></div>
-          <div><strong>${fr(b.consomme_jour, 1)}</strong><span>${unite} aujourd'hui · moyenne ${fr(b.moyenne_jour, 1)} ${unite}/j${b.moyenne_estimee ? " (initiale)" : ""}</span></div>
-          <div><strong>${b.cout_saison == null ? "—" : `${fr(b.cout_saison, 0)} €`}</strong><span>coût de la saison · ${fr(b.consomme_saison, 0)} ${unite} consommés</span></div>
-        </div>${b.alerte ? `<p class="message erreur">Stock bas : ${fr(cond ? b.restant_cond : b.restant)} ${nomCond} restants.</p>` : ""}`;
+      const chiffres = !b ? `<p class="aide">${tr("Bilan disponible après l'enregistrement.")}</p>` : `<div class="chiffres chiffres-stock">
+          <div class="${b.alerte ? "alerte" : ""}"><strong>${fr(cond ? b.restant_cond : b.restant)}</strong><span>${tr("{unite} restants", { unite: nomCond })}${cond ? ` · ${fr(b.restant, 0)} ${unite}` : ""}</span></div>
+          <div><strong>${b.autonomie_jours ?? "—"}</strong><span>${tr("jours d'autonomie")}${b.date_epuisement ? ` · ${tr("vide le {date}", { date: date(b.date_epuisement) })}` : ""}</span></div>
+          <div><strong>${fr(cond ? b.a_commander_cond : b.a_commander, cond ? 0 : 1)}</strong><span>${tr("{unite} à commander", { unite: nomCond })}${b.jours_fin_saison != null ? ` · ${tr("{jours} j avant la fin de saison", { jours: b.jours_fin_saison })}` : ""}</span></div>
+          <div><strong>${fr(b.consomme_jour, 1)}</strong><span>${tr("{unite} aujourd'hui · moyenne {moyenne} {unite}/j", { unite, moyenne: fr(b.moyenne_jour, 1) })}${b.moyenne_estimee ? ` (${tr("initiale")})` : ""}</span></div>
+          <div><strong>${b.cout_saison == null ? "—" : `${fr(b.cout_saison, 0)} €`}</strong><span>${tr("coût de la saison · {quantite} {unite} consommés", { quantite: fr(b.consomme_saison, 0), unite })}</span></div>
+        </div>${b.alerte ? `<p class="message erreur">${tr("Stock bas : {quantite} {unite} restants.", { quantite: fr(cond ? b.restant_cond : b.restant), unite: nomCond })}</p>` : ""}`;
       const livraisons = st.livraisons.map((l, i) => `<tr>
-          <td><input type="date" value="${esc(l.date)}" data-champ="stock-livraison" data-id="${id}" data-index="${i}" data-cle="date" aria-label="Date de livraison"></td>
-          <td><input type="number" step="1" min="0" value="${Math.round(enCond(l.quantite) * 100) / 100}" data-champ="stock-livraison" data-id="${id}" data-index="${i}" data-cle="quantite" aria-label="Quantité livrée" class="court"> ${nomCond}</td>
-          <td><input type="number" step="0.01" min="0" value="${l.prix_total}" data-champ="stock-livraison" data-id="${id}" data-index="${i}" data-cle="prix_total" aria-label="Prix total" class="court"> €</td>
-          <td><button class="icone" data-action="retirer-livraison" data-valeur="${id}|${i}" aria-label="Retirer la livraison">✕</button></td></tr>`).join("");
+          <td><input type="date" value="${esc(l.date)}" data-champ="stock-livraison" data-id="${id}" data-index="${i}" data-cle="date" aria-label="${tr("Date de livraison")}"></td>
+          <td><input type="number" step="1" min="0" value="${Math.round(enCond(l.quantite) * 100) / 100}" data-champ="stock-livraison" data-id="${id}" data-index="${i}" data-cle="quantite" aria-label="${tr("Quantité livrée")}" class="court"> ${nomCond}</td>
+          <td><input type="number" step="0.01" min="0" value="${l.prix_total}" data-champ="stock-livraison" data-id="${id}" data-index="${i}" data-cle="prix_total" aria-label="${tr("Prix total")}" class="court"> €</td>
+          <td><button class="icone" data-action="retirer-livraison" data-valeur="${id}|${i}" aria-label="${tr("Retirer la livraison")}">✕</button></td></tr>`).join("");
       // 0.16.6 : inventaires (stock compté) et écart avec l'estimation de la période écoulée
       const periodes = Object.fromEntries((b?.inventaires || []).map((p) => [p.fin, p]));
       const inventaires = st.inventaires.map((inv, i) => {
         const p = periodes[inv.date];
         const ecart = p?.ecart_pct == null ? "—"
-          : `estimé ${fr(enCond(p.estime), 1)} ${nomCond}, réel ${fr(enCond(p.reel), 1)} : <strong>${p.ecart_pct > 0 ? "+" : ""}${fr(p.ecart_pct, 0)} %</strong>`;
+          : `${tr("estimé {estime} {unite}, réel {reel}", { estime: fr(enCond(p.estime), 1), unite: nomCond, reel: fr(enCond(p.reel), 1) })} : <strong>${p.ecart_pct > 0 ? "+" : ""}${fr(p.ecart_pct, 0)} %</strong>`;
         return `<tr>
-          <td><input type="date" value="${esc(inv.date)}" data-champ="stock-inventaire" data-id="${id}" data-index="${i}" data-cle="date" aria-label="Date de l'inventaire"></td>
-          <td><input type="number" step="0.5" min="0" value="${Math.round(enCond(inv.quantite) * 100) / 100}" data-champ="stock-inventaire" data-id="${id}" data-index="${i}" data-cle="quantite" aria-label="Stock compté" class="court"> ${nomCond}</td>
-          <td>${p ? `${date(p.debut)} → ${date(p.fin)} · ${ecart}` : `<span class="aide">après l'enregistrement</span>`}</td>
-          <td><button class="icone" data-action="retirer-inventaire" data-valeur="${id}|${i}" aria-label="Retirer l'inventaire">✕</button></td></tr>`;
+          <td><input type="date" value="${esc(inv.date)}" data-champ="stock-inventaire" data-id="${id}" data-index="${i}" data-cle="date" aria-label="${tr("Date de l'inventaire")}"></td>
+          <td><input type="number" step="0.5" min="0" value="${Math.round(enCond(inv.quantite) * 100) / 100}" data-champ="stock-inventaire" data-id="${id}" data-index="${i}" data-cle="quantite" aria-label="${tr("Stock compté")}" class="court"> ${nomCond}</td>
+          <td>${p ? `${date(p.debut)} → ${date(p.fin)} · ${ecart}` : `<span class="aide">${tr("après l'enregistrement")}</span>`}</td>
+          <td><button class="icone" data-action="retirer-inventaire" data-valeur="${id}|${i}" aria-label="${tr("Retirer l'inventaire")}">✕</button></td></tr>`;
       }).join("");
       const sources = (filtre) => Object.keys(this._hass.states).filter(filtre).sort((a, x) => nomEntite(a).localeCompare(nomEntite(x), "fr"));
       const options = (liste, actuelle, vide) => `<option value="">${vide}</option>${liste.map((e) => `<option value="${esc(e)}" ${e === actuelle ? "selected" : ""}>${esc(nomEntite(e))} (${esc(e)})</option>`).join("")}`;
@@ -3043,93 +3094,93 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const etatActuel = this._hass.states[k.entity_id]?.state;
         let reglages = "";
         if (k.mode === "compteur") {
-          reglages = `<label class="champ col"><span>Compteur (${unite})</span><select ${ch("compteur")}>${options(compteurs, k.compteur, "— Choisir —")}</select></label>`;
+          reglages = `<label class="champ col"><span>${tr("Compteur ({unite})", { unite })}</span><select ${ch("compteur")}>${options(compteurs, k.compteur, tr("— Choisir —"))}</select></label>`;
         } else {
-          const taux = `<label class="champ col"><span>Consommation</span><span class="ligne gauche saisie-unite"><input type="number" step="0.1" min="0" value="${k.taux_h}" ${ch("taux_h")}><span>${unite} par heure de fonctionnement</span></span></label>`;
-          const declencheur = `<label class="champ col"><span>En fonctionnement quand</span><select ${ch("declencheur")}>
+          const taux = `<label class="champ col"><span>${tr("Consommation")}</span><span class="ligne gauche saisie-unite"><input type="number" step="0.1" min="0" value="${k.taux_h}" ${ch("taux_h")}><span>${tr("{unite} par heure de fonctionnement", { unite })}</span></span></label>`;
+          const declencheur = `<label class="champ col"><span>${tr("En fonctionnement quand")}</span><select ${ch("declencheur")}>
             ${DECLENCHEURS_CONSO.map(([v, l]) => `<option value="${v}" ${k.declencheur === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
           if (k.declencheur === "etat") {
             reglages = `${declencheur}
-              <p class="aide">Capteur : <strong>${esc(nomEntite(k.entity_id))}</strong> — état actuel « ${esc(etatActuel ?? "introuvable")} ». Un état non listé ne consomme rien.</p>
-              <table class="langages"><thead><tr><th>État de fonctionnement</th><th>Consommation</th><th></th></tr></thead><tbody>
-              ${etats.map(([e, t], j) => `<tr><td><input value="${esc(e)}" ${ch("etat-nom", `data-ligne="${j}"`)} aria-label="État"></td>
-                <td><span class="ligne gauche saisie-unite"><input type="number" step="0.1" min="0" value="${t}" ${ch("etat-taux", `data-ligne="${j}"`)} aria-label="Consommation de l'état ${esc(e)}"><span>${unite}/h</span></span></td>
-                <td><button class="icone" data-action="retirer-etat-conso" data-valeur="${id}|${i}|${j}" aria-label="Retirer l'état ${esc(e)}">✕</button></td></tr>`).join("")}
+              <p class="aide">${tr("Capteur :")} <strong>${esc(nomEntite(k.entity_id))}</strong> — ${tr("état actuel « {etat} ». Un état non listé ne consomme rien.", { etat: esc(etatActuel ?? tr("introuvable")) })}</p>
+              <table class="langages"><thead><tr><th>${tr("État de fonctionnement")}</th><th>${tr("Consommation")}</th><th></th></tr></thead><tbody>
+              ${etats.map(([e, t], j) => `<tr><td><input value="${esc(e)}" ${ch("etat-nom", `data-ligne="${j}"`)} aria-label="${tr("État")}"></td>
+                <td><span class="ligne gauche saisie-unite"><input type="number" step="0.1" min="0" value="${t}" ${ch("etat-taux", `data-ligne="${j}"`)} aria-label="${esc(tr("Consommation de l'état {etat}", { etat: e }))}"><span>${unite}/h</span></span></td>
+                <td><button class="icone" data-action="retirer-etat-conso" data-valeur="${id}|${i}|${j}" aria-label="${esc(tr("Retirer l'état {etat}", { etat: e }))}">✕</button></td></tr>`).join("")}
               </tbody></table>
-              <button class="petit" data-action="ajouter-etat-conso" data-valeur="${id}|${i}">+ État</button>`;
+              <button class="petit" data-action="ajouter-etat-conso" data-valeur="${id}|${i}">${tr("+ État")}</button>`;
           } else if (k.declencheur === "thermostats") {
             reglages = `${taux}${declencheur}
               <div class="coches-thermostats">${thermostats.map((t) => `<label class="champ"><input type="checkbox" ${(k.thermostats || []).includes(t) ? "checked" : ""} ${ch("thermostat", `data-thermostat="${esc(t)}"`)}><span>${esc(nomEntite(t))}</span></label>`).join("")}</div>
-              <p class="aide">Compté une seule fois quand au moins un des thermostats cochés est en chauffe.</p>`;
+              <p class="aide">${tr("Compté une seule fois quand au moins un des thermostats cochés est en chauffe.")}</p>`;
           } else if (k.declencheur === "entite") {
-            reglages = `${taux}${declencheur}<label class="champ col"><span>Entité</span><select ${ch("entite")}>${options(declencheurs, k.entite, "— Choisir —")}</select></label>
-              ${k.entite?.startsWith("sensor.") ? `<label class="champ col"><span>En marche au-dessus de</span><span class="ligne gauche saisie-unite"><input type="number" step="10" min="0" value="${k.seuil_w}" ${ch("seuil_w")}><span>W</span></span></label>` : ""}`;
+            reglages = `${taux}${declencheur}<label class="champ col"><span>${tr("Entité")}</span><select ${ch("entite")}>${options(declencheurs, k.entite, "— Choisir —")}</select></label>
+              ${k.entite?.startsWith("sensor.") ? `<label class="champ col"><span>${tr("En marche au-dessus de")}</span><span class="ligne gauche saisie-unite"><input type="number" step="10" min="0" value="${k.seuil_w}" ${ch("seuil_w")}><span>W</span></span></label>` : ""}`;
           } else {
             reglages = `${taux}${declencheur}`;
           }
         }
         return `<div class="cond">
           <div class="ligne"><span class="titre-cond">${esc(k.nom || nomEntite(k.entity_id))}</span><small class="aide">${esc(k.entity_id)}</small>
-            <button class="icone" data-action="retirer-consommateur" data-valeur="${id}|${i}" aria-label="Retirer ${esc(k.nom || nomEntite(k.entity_id))}">✕</button></div>
-          <label class="champ col"><span>Nom de l'appareil</span><input value="${esc(k.nom || "")}" placeholder="${esc(nomEntite(k.entity_id))}" ${ch("nom")}></label>
-          <label class="champ col"><span>Mesure</span><select ${ch("mode")}>
-            <option value="taux" ${k.mode === "taux" ? "selected" : ""}>Taux horaire × temps de fonctionnement</option>
-            <option value="compteur" ${k.mode === "compteur" ? "selected" : ""}>Compteur existant (cumulé)</option></select></label>
+            <button class="icone" data-action="retirer-consommateur" data-valeur="${id}|${i}" aria-label="${esc(tr("Retirer {nom}", { nom: k.nom || nomEntite(k.entity_id) }))}">✕</button></div>
+          <label class="champ col"><span>${tr("Nom de l'appareil")}</span><input value="${esc(k.nom || "")}" placeholder="${esc(nomEntite(k.entity_id))}" ${ch("nom")}></label>
+          <label class="champ col"><span>${tr("Mesure")}</span><select ${ch("mode")}>
+            <option value="taux" ${k.mode === "taux" ? "selected" : ""}>${tr("Taux horaire × temps de fonctionnement")}</option>
+            <option value="compteur" ${k.mode === "compteur" ? "selected" : ""}>${tr("Compteur existant (cumulé)")}</option></select></label>
           ${reglages}
         </div>`;
       }).join("");
       const avertissement = nbThermostatSeul > 1
-        ? `<p class="message erreur">${nbThermostatSeul} consommateurs comptent chacun leur thermostat : si ces thermostats commandent le même appareil (un poêle pour plusieurs zones), sa consommation est comptée plusieurs fois. Gardez un seul consommateur, avec « l'état d'un capteur » ou « l'un de plusieurs thermostats ».</p>` : "";
+        ? `<p class="message erreur">${tr("{n} consommateurs comptent chacun leur thermostat : si ces thermostats commandent le même appareil (un poêle pour plusieurs zones), sa consommation est comptée plusieurs fois. Gardez un seul consommateur, avec « l'état d'un capteur » ou « l'un de plusieurs thermostats ».", { n: nbThermostatSeul })}</p>` : "";
       const libres = Object.keys(this._hass.states).filter((e) => ["climate.", "switch.", "sensor.", "binary_sensor.", "input_boolean."].some((d) => e.startsWith(d)) && !st.consommateurs.some((k) => k.entity_id === e))
         .sort((a, x) => nomEntite(a).localeCompare(nomEntite(x), "fr"));
       return `<section class="carte">
-        <div class="ligne"><h2>${esc(st.nom)}</h2><button class="danger petit" data-action="supprimer-stock" data-valeur="${id}">Supprimer le stock</button></div>
+        <div class="ligne"><h2>${esc(st.nom)}</h2><button class="danger petit" data-action="supprimer-stock" data-valeur="${id}">${tr("Supprimer le stock")}</button></div>
         ${chiffres}
         <div class="conditions">
           <div class="cond">
-            <span class="titre-cond">Stock</span>
-            <label class="champ col"><span>Nom</span><input value="${esc(st.nom)}" ${champ("nom")}></label>
-            <label class="champ col"><span>Énergie</span><select ${champ("energie")}>
+            <span class="titre-cond">${tr("Stock")}</span>
+            <label class="champ col"><span>${tr("Nom")}</span><input value="${esc(st.nom)}" ${champ("nom")}></label>
+            <label class="champ col"><span>${tr("Énergie")}</span><select ${champ("energie")}>
               ${Object.entries(ENERGIES_STOCK).map(([v, e]) => `<option value="${v}" ${v === st.energie ? "selected" : ""}>${e.nom} (${e.unite})</option>`).join("")}</select></label>
-            <div class="ligne gauche"><label class="champ col"><span>Conditionnement</span><input value="${esc(st.conditionnement)}" ${champ("conditionnement")} placeholder="sac" class="court"></label>
-              ${nombre("conditionnement_qte", "Contenance", st.conditionnement_qte, `${unite} (0 = aucun)`, "", 0.5)}</div>
-            ${nombre("quantite_depart", "Stock de départ", enCond(st.quantite_depart), nomCond, "quantite")}
-            <label class="champ col"><span>Date du stock de départ / début de saison</span><input type="date" value="${esc(st.date_depart)}" ${champ("date_depart")}></label>
-            <label class="champ col"><span>Fin de saison</span><input type="date" value="${esc(st.fin_saison)}" ${champ("fin_saison")}></label>
+            <div class="ligne gauche"><label class="champ col"><span>${tr("Conditionnement")}</span><input value="${esc(st.conditionnement)}" ${champ("conditionnement")} placeholder="${tr("sac")}" class="court"></label>
+              ${nombre("conditionnement_qte", tr("Contenance"), st.conditionnement_qte, tr("{unite} (0 = aucun)", { unite }), "", 0.5)}</div>
+            ${nombre("quantite_depart", tr("Stock de départ"), enCond(st.quantite_depart), nomCond, "quantite")}
+            <label class="champ col"><span>${tr("Date du stock de départ / début de saison")}</span><input type="date" value="${esc(st.date_depart)}" ${champ("date_depart")}></label>
+            <label class="champ col"><span>${tr("Fin de saison")}</span><input type="date" value="${esc(st.fin_saison)}" ${champ("fin_saison")}></label>
           </div>
           <div class="cond">
-            <span class="titre-cond">Suivi et prix</span>
-            ${nombre("consomme_avant", "Déjà consommé depuis le départ (reprise)", st.consomme_avant, unite, "", 0.1)}
-            ${nombre("moyenne_initiale", "Consommation moyenne de départ", st.moyenne_initiale, `${unite} par jour`, "", 0.1)}
-            <p class="aide">Utilisée tant qu'il y a moins de 3 jours complets mesurés.</p>
-            ${nombre("seuil_alerte", "Alerte stock bas à", enCond(st.seuil_alerte), nomCond, "quantite")}
-            ${nombre("prix_unitaire", "Prix", cond ? st.prix_unitaire * cond : st.prix_unitaire, `€ par ${cond ? st.conditionnement : unite}`, cond ? "prix" : "", 0.01)}
+            <span class="titre-cond">${tr("Suivi et prix")}</span>
+            ${nombre("consomme_avant", tr("Déjà consommé depuis le départ (reprise)"), st.consomme_avant, unite, "", 0.1)}
+            ${nombre("moyenne_initiale", tr("Consommation moyenne de départ"), st.moyenne_initiale, tr("{unite} par jour", { unite }), "", 0.1)}
+            <p class="aide">${tr("Utilisée tant qu'il y a moins de 3 jours complets mesurés.")}</p>
+            ${nombre("seuil_alerte", tr("Alerte stock bas à"), enCond(st.seuil_alerte), nomCond, "quantite")}
+            ${nombre("prix_unitaire", tr("Prix"), cond ? st.prix_unitaire * cond : st.prix_unitaire, tr("€ par {unite}", { unite: cond ? st.conditionnement : unite }), cond ? "prix" : "", 0.01)}
           </div>
           <div class="cond cond-large">
-            <div class="ligne"><span class="titre-cond">Livraisons</span><button class="petit" data-action="ajouter-livraison" data-valeur="${id}">+ Livraison</button></div>
-            ${livraisons ? `<table class="langages"><thead><tr><th>Date</th><th>Quantité</th><th>Prix total</th><th></th></tr></thead><tbody>${livraisons}</tbody></table>` : `<p class="aide">Aucune livraison depuis le stock de départ.</p>`}
+            <div class="ligne"><span class="titre-cond">${tr("Livraisons")}</span><button class="petit" data-action="ajouter-livraison" data-valeur="${id}">${tr("+ Livraison")}</button></div>
+            ${livraisons ? `<table class="langages"><thead><tr><th>${tr("Date")}</th><th>${tr("Quantité")}</th><th>${tr("Prix total")}</th><th></th></tr></thead><tbody>${livraisons}</tbody></table>` : `<p class="aide">${tr("Aucune livraison depuis le stock de départ.")}</p>`}
           </div>
           <div class="cond cond-large">
-            <div class="ligne"><span class="titre-cond">Inventaires (stock compté)</span><button class="petit" data-action="ajouter-inventaire" data-valeur="${id}">+ Inventaire</button></div>
-            ${inventaires ? `<table class="langages"><thead><tr><th>Date</th><th>Stock compté</th><th>Période écoulée</th><th></th></tr></thead><tbody>${inventaires}</tbody></table>` : ""}
-            <p class="aide">Comptez le stock restant (par exemple chaque mois, toujours juste après le remplissage du réservoir) : le restant repart de ce chiffre. L'écart avec l'estimation corrige les kWh de combustible de la période écoulée dans l'onglet Analyse ; le comptage en direct (taux horaire) n'est pas modifié.</p>
+            <div class="ligne"><span class="titre-cond">${tr("Inventaires (stock compté)")}</span><button class="petit" data-action="ajouter-inventaire" data-valeur="${id}">${tr("+ Inventaire")}</button></div>
+            ${inventaires ? `<table class="langages"><thead><tr><th>${tr("Date")}</th><th>${tr("Stock compté")}</th><th>${tr("Période écoulée")}</th><th></th></tr></thead><tbody>${inventaires}</tbody></table>` : ""}
+            <p class="aide">${tr("Comptez le stock restant (par exemple chaque mois, toujours juste après le remplissage du réservoir) : le restant repart de ce chiffre. L'écart avec l'estimation corrige les kWh de combustible de la période écoulée dans l'onglet Analyse ; le comptage en direct (taux horaire) n'est pas modifié.")}</p>
           </div>
         </div>
-        <h3>Consommateurs</h3>
-        <p class="aide">Un consommateur par <strong>appareil</strong> (un poêle, une chaudière), même s'il chauffe plusieurs zones. Choisissez son capteur d'état (ex. état du poêle), son thermostat, l'un de plusieurs thermostats, une entité ou un compteur cumulé.</p>
+        <h3>${tr("Consommateurs")}</h3>
+        <p class="aide">${tr("Un consommateur par")} <strong>${tr("appareil")}</strong> ${tr("(un poêle, une chaudière), même s'il chauffe plusieurs zones. Choisissez son capteur d'état (ex. état du poêle), son thermostat, l'un de plusieurs thermostats, une entité ou un compteur cumulé.")}</p>
         ${avertissement}
-        <div class="conditions">${consos || `<p class="aide">Aucun consommateur.</p>`}</div>
-        <div class="ligne"><select id="nouveau-conso-${id}" aria-label="Appareil à ajouter : capteur d'état, thermostat, entité">${libres.map((e) => `<option value="${esc(e)}">${esc(nomEntite(e))} (${esc(e)})</option>`).join("")}</select>
-          <button class="petit" data-action="ajouter-consommateur" data-valeur="${id}">Ajouter</button></div>
+        <div class="conditions">${consos || `<p class="aide">${tr("Aucun consommateur.")}</p>`}</div>
+        <div class="ligne"><select id="nouveau-conso-${id}" aria-label="${tr("Appareil à ajouter : capteur d'état, thermostat, entité")}">${libres.map((e) => `<option value="${esc(e)}">${esc(nomEntite(e))} (${esc(e)})</option>`).join("")}</select>
+          <button class="petit" data-action="ajouter-consommateur" data-valeur="${id}">${tr("Ajouter")}</button></div>
       </section>`;
     }).join("");
     const stocks = `<section class="carte">
-        <h2>Stocks de combustible</h2>
-        <p class="aide">Stocks de combustible (pellets, fuel). Consommation estimée par appareil, stock restant, autonomie, quantité à commander pour finir la saison et coût. Chaque stock crée des capteurs Home Assistant (restant, autonomie, à commander, consommation du jour, coût de la saison).</p>
+        <h2>${tr("Stocks de combustible")}</h2>
+        <p class="aide">${tr("Stocks de combustible (pellets, fuel). Consommation estimée par appareil, stock restant, autonomie, quantité à commander pour finir la saison et coût. Chaque stock crée des capteurs Home Assistant (restant, autonomie, à commander, consommation du jour, coût de la saison).")}</p>
         <div class="ligne gauche">
-          <button class="petit" data-action="ajouter-stock" data-valeur="pellets">+ Stock de pellets</button>
-          <button class="petit" data-action="ajouter-stock" data-valeur="fuel">+ Stock de fuel</button>
-          ${aidesPellets ? `<button class="petit" data-action="importer-pellets">Reprendre mes réglages pellets actuels</button>` : ""}
+          <button class="petit" data-action="ajouter-stock" data-valeur="pellets">${tr("+ Stock de pellets")}</button>
+          <button class="petit" data-action="ajouter-stock" data-valeur="fuel">${tr("+ Stock de fuel")}</button>
+          ${aidesPellets ? `<button class="petit" data-action="importer-pellets">${tr("Reprendre mes réglages pellets actuels")}</button>` : ""}
         </div>
       </section>${cartes}`;
     const vues = {
@@ -3143,36 +3194,36 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const vue = vues[this._energieVue] ? this._energieVue : "synthese";
     const barre = SOUS_ONGLETS_ENERGIE.map(([id, libelle]) =>
       `<button class="onglet-jour ${vue === id ? "actif" : ""}" data-action="energie-vue" data-valeur="${id}">${esc(libelle)}</button>`).join("");
-    return `<nav class="onglets-jours sous-onglets" aria-label="Rubriques de l'énergie">${barre}</nav>${vues[vue]()}`;
+    return `<nav class="onglets-jours sous-onglets" aria-label="${tr("Rubriques de l'énergie")}">${barre}</nav>${vues[vue]()}`;
   }
 
   /** Synthèse de l'énergie : chiffres clés de chaque rubrique, avec un lien vers son détail. */
   _rendreSyntheseEnergie() {
     const g = this._etat?.gains_solaires;
-    const euros = (v) => (v == null ? "—" : `${Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`);
-    const nombre = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d }));
+    const euros = (v) => (v == null ? "—" : `${Number(v).toLocaleString(LOCALE(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`);
+    const nombre = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
     const lien = (vue, texte) => `<button class="lien" data-action="energie-vue" data-valeur="${vue}">${texte} →</button>`;
     const stocks = (this._etat?.stocks || []).map((b) => {
       const st = this._config.stocks.find((x) => x.id === b.id);
       const cond = st?.conditionnement_qte > 0 && st.conditionnement ? `${st.conditionnement}s` : (ENERGIES_STOCK[st?.energie]?.unite || "kg");
       return `<div class="${b.alerte ? "alerte" : ""}"><strong>${nombre(st?.conditionnement_qte > 0 ? b.restant_cond : b.restant, 0)} ${esc(cond)}</strong>
-        <span>${esc(b.nom || st?.nom || b.id)} restants · ${b.autonomie_jours ?? "—"} jours d'autonomie · ${euros(b.cout_saison)} sur la saison</span></div>`;
+        <span>${tr("{nom} restants · {jours} jours d'autonomie · {cout} sur la saison", { nom: esc(b.nom || st?.nom || b.id), jours: b.autonomie_jours ?? "—", cout: euros(b.cout_saison) })}</span></div>`;
     }).join("");
-    const prix = g?.prix_kwh != null ? `${Number(g.prix_kwh).toLocaleString("fr-FR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} €/kWh` : "—";
+    const prix = g?.prix_kwh != null ? `${Number(g.prix_kwh).toLocaleString(LOCALE(), { minimumFractionDigits: 4, maximumFractionDigits: 4 })} €/kWh` : "—";
     return `<section class="carte">
-      <h2>Synthèse</h2>
-      <p class="aide">Les chiffres clés de l'énergie. Chaque rubrique se règle dans son onglet ; l'historique des coûts est sur la carte « Coûts » du tableau de bord.</p>
+      <h2>${tr("Synthèse")}</h2>
+      <p class="aide">${tr("Les chiffres clés de l'énergie. Chaque rubrique se règle dans son onglet ; l'historique des coûts est sur la carte « Coûts » du tableau de bord.")}</p>
       <div class="chiffres chiffres-stock">
-        <div><strong>${euros(g?.jour?.solaire_eur)}</strong><span>gagnés par le surplus solaire aujourd'hui · ${euros(g?.mois?.solaire_eur)} ce mois-ci</span></div>
-        <div><strong>${g?.couverture_chauffe_eau == null ? "—" : `${g.couverture_chauffe_eau} %`}</strong><span>du chauffe-eau couvert par le solaire ce mois-ci</span></div>
-        <div><strong>${euros(g?.mois?.hc_eur)}</strong><span>de rattrapage du chauffe-eau en heures creuses ce mois-ci</span></div>
-        <div><strong>${euros(g?.mois?.chauffage_eur)}</strong><span>de chauffages électriques ce mois-ci · ${nombre(g?.mois?.chauffage_kwh)} kWh</span></div>
-        <div><strong>${prix}</strong><span>prix du kWh en ce moment</span></div>
+        <div><strong>${euros(g?.jour?.solaire_eur)}</strong><span>${tr("gagnés par le surplus solaire aujourd'hui · {montant} ce mois-ci", { montant: euros(g?.mois?.solaire_eur) })}</span></div>
+        <div><strong>${g?.couverture_chauffe_eau == null ? "—" : `${g.couverture_chauffe_eau} %`}</strong><span>${tr("du chauffe-eau couvert par le solaire ce mois-ci")}</span></div>
+        <div><strong>${euros(g?.mois?.hc_eur)}</strong><span>${tr("de rattrapage du chauffe-eau en heures creuses ce mois-ci")}</span></div>
+        <div><strong>${euros(g?.mois?.chauffage_eur)}</strong><span>${tr("de chauffages électriques ce mois-ci · {energie} kWh", { energie: nombre(g?.mois?.chauffage_kwh) })}</span></div>
+        <div><strong>${prix}</strong><span>${tr("prix du kWh en ce moment")}</span></div>
       </div>
-      <div class="liens-rubriques">${lien("solaire", "Gains solaires")}${lien("electrique", "Chauffages électriques")}${lien("stocks", "Stocks")}${lien("prix", "Prix de l'électricité")}</div>
+      <div class="liens-rubriques">${lien("solaire", tr("Gains solaires"))}${lien("electrique", tr("Chauffages électriques"))}${lien("stocks", tr("Stocks"))}${lien("prix", tr("Prix de l'électricité"))}</div>
     </section>
-    ${stocks ? `<section class="carte"><h2>Combustibles</h2><div class="chiffres chiffres-stock">${stocks}</div>
-      <div class="liens-rubriques">${lien("stocks", "Détail des stocks")}</div></section>` : ""}`;
+    ${stocks ? `<section class="carte"><h2>${tr("Combustibles")}</h2><div class="chiffres chiffres-stock">${stocks}</div>
+      <div class="liens-rubriques">${lien("stocks", tr("Détail des stocks"))}</div></section>` : ""}`;
   }
 
   /**
@@ -3182,7 +3233,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   _rendreGainsSolaires() {
     const c = this._config;
     const g = this._etat?.gains_solaires;
-    const fr = (v, d = 2) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+    const fr = (v, d = 2) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { minimumFractionDigits: d, maximumFractionDigits: d }));
     const nomEntite = (x) => this._hass.states[x]?.attributes.friendly_name || x;
     const capteursPuissance = Object.keys(this._hass.states).filter((x) => x.startsWith("sensor.") && ["W", "kW"].includes(this._hass.states[x].attributes.unit_of_measurement))
       .sort((a, b) => nomEntite(a).localeCompare(nomEntite(b), "fr"));
@@ -3191,27 +3242,27 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       ...c.relais.filter((x) => x.solaire?.participe).map((x) => ({ type: "relais", id: x.entity_id, nom: x.nom || nomEntite(x.entity_id), s: x.solaire })),
     ];
     const mesures = participants.map((p) => `<tr><td>${esc(p.nom)}</td><td>
-      <select data-champ="sol-part" data-type="${p.type}" data-id="${esc(p.id)}" data-cle="entite_puissance" aria-label="Mesure de ${esc(p.nom)}">
-        <option value="">— Puissance déclarée (${Math.round(p.s.puissance_w)} W), quand il chauffe —</option>
+      <select data-champ="sol-part" data-type="${p.type}" data-id="${esc(p.id)}" data-cle="entite_puissance" aria-label="${esc(tr("Mesure de {nom}", { nom: p.nom }))}">
+        <option value="">${tr("— Puissance déclarée ({puissance} W), quand il chauffe —", { puissance: Math.round(p.s.puissance_w) })}</option>
         ${capteursPuissance.map((x) => `<option value="${esc(x)}" ${x === p.s.entite_puissance ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></td></tr>`).join("");
     const periode = (cle, titre) => {
       const b = g?.[cle];
-      return `<div><strong>${b ? `${fr(b.solaire_eur)} €` : "—"}</strong><span>${titre} · ${b ? fr(b.solaire_kwh, 1) : "—"} kWh solaires${b?.hc_kwh ? ` · rattrapage HC ${fr(b.hc_eur)} € (${fr(b.hc_kwh, 1)} kWh)` : ""}</span></div>`;
+      return `<div><strong>${b ? `${fr(b.solaire_eur)} €` : "—"}</strong><span>${titre} · ${tr("{energie} kWh solaires", { energie: b ? fr(b.solaire_kwh, 1) : "—" })}${b?.hc_kwh ? ` · ${tr("rattrapage HC {montant} € ({energie} kWh)", { montant: fr(b.hc_eur), energie: fr(b.hc_kwh, 1) })}` : ""}</span></div>`;
     };
     const details = (g?.mois?.solaire_equipements || []).map((x) => `<tr><td>${esc(x.nom)}</td><td>${fr(x.kwh, 1)} kWh</td><td>${fr(x.eur)} €</td></tr>`).join("");
     return `<section class="carte">
-      <h2>Gains du surplus solaire</h2>
-      <p class="aide">Énergie utilisée par les équipements que la cascade active, seulement quand ils chauffent vraiment, valorisée au prix du kWh du moment (électricité réseau évitée sur le moment). Le rattrapage du chauffe-eau en heures creuses est compté à part, comme un coût. Le prix du kWh se règle dans « Prix de l'électricité ».</p>
+      <h2>${tr("Gains du surplus solaire")}</h2>
+      <p class="aide">${tr("Énergie utilisée par les équipements que la cascade active, seulement quand ils chauffent vraiment, valorisée au prix du kWh du moment (électricité réseau évitée sur le moment). Le rattrapage du chauffe-eau en heures creuses est compté à part, comme un coût. Le prix du kWh se règle dans « Prix de l'électricité ».")}</p>
       <div class="chiffres chiffres-stock">
-        ${periode("jour", "aujourd'hui")}${periode("mois", "ce mois-ci")}${periode("annee", "cette année")}
-        <div><strong>${g?.couverture_chauffe_eau == null ? "—" : `${g.couverture_chauffe_eau} %`}</strong><span>du chauffe-eau couvert par le solaire ce mois-ci</span></div>
+        ${periode("jour", tr("aujourd'hui"))}${periode("mois", tr("ce mois-ci"))}${periode("annee", tr("cette année"))}
+        <div><strong>${g?.couverture_chauffe_eau == null ? "—" : `${g.couverture_chauffe_eau} %`}</strong><span>${tr("du chauffe-eau couvert par le solaire ce mois-ci")}</span></div>
       </div>
-      ${details ? `<table class="langages"><thead><tr><th>Équipement (ce mois-ci)</th><th>Énergie solaire</th><th>Gain</th></tr></thead><tbody>${details}</tbody></table>` : ""}
+      ${details ? `<table class="langages"><thead><tr><th>${tr("Équipement (ce mois-ci)")}</th><th>${tr("Énergie solaire")}</th><th>${tr("Gain")}</th></tr></thead><tbody>${details}</tbody></table>` : ""}
       <div class="conditions">
         <div class="cond">
-          <span class="titre-cond">Mesure par équipement</span>
-          ${participants.length ? `<table class="langages"><tbody>${mesures}</tbody></table>` : `<p class="aide">Aucun équipement dans la cascade solaire.</p>`}
-          <p class="aide">Un capteur de puissance (prise, compteur) donne la consommation réelle ; sinon, la puissance déclarée dans la cascade est comptée pendant que l'équipement chauffe (thermostat en chauffe ; chauffe-eau en marche et eau pas encore chaude).</p>
+          <span class="titre-cond">${tr("Mesure par équipement")}</span>
+          ${participants.length ? `<table class="langages"><tbody>${mesures}</tbody></table>` : `<p class="aide">${tr("Aucun équipement dans la cascade solaire.")}</p>`}
+          <p class="aide">${tr("Un capteur de puissance (prise, compteur) donne la consommation réelle ; sinon, la puissance déclarée dans la cascade est comptée pendant que l'équipement chauffe (thermostat en chauffe ; chauffe-eau en marche et eau pas encore chaude).")}</p>
         </div>
       </div>
     </section>`;
@@ -3228,35 +3279,35 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const puissances = Object.keys(this._hass.states).filter((x) => x.startsWith("sensor.") && ["W", "kW"].includes(this._hass.states[x].attributes.unit_of_measurement))
       .sort((a, b) => nomEntite(a).localeCompare(nomEntite(b), "fr"));
     const choixPuissance = (cle, libelle) => `<label class="champ col"><span>${libelle}</span><select data-champ="electricite" data-cle="${cle}">
-      <option value="">— Aucun —</option>${puissances.map((x) => `<option value="${esc(x)}" ${x === e[cle] ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>`;
+      <option value="">${tr("— Aucun —")}</option>${puissances.map((x) => `<option value="${esc(x)}" ${x === e[cle] ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>`;
     const o = this._etat?.origine;
     const pct = (v) => `${Math.round((v || 0) * 100)} %`;
-    const eur = (v) => v == null ? "—" : `${Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} €/kWh`;
-    const origine = o?.actif ? `<p class="aide">En ce moment : solaire <strong>${pct(o.parts.solaire)}</strong>, batterie <strong>${pct(o.parts.batterie)}</strong>, réseau <strong>${pct(o.parts.reseau)}</strong> · prix réel <strong>${eur(o.prix_reel)}</strong> (réseau ${eur(o.prix_reseau)}, batterie ${eur(o.prix_batterie)}, ${String(o.stock_kwh).replace(".", ",")} kWh suivis en batterie).</p>` : "";
+    const eur = (v) => v == null ? "—" : `${Number(v).toLocaleString(LOCALE(), { minimumFractionDigits: 4, maximumFractionDigits: 4 })} €/kWh`;
+    const origine = o?.actif ? `<p class="aide">${tr("En ce moment : solaire")} <strong>${pct(o.parts.solaire)}</strong>${tr(", batterie")} <strong>${pct(o.parts.batterie)}</strong>${tr(", réseau")} <strong>${pct(o.parts.reseau)}</strong> ${tr("· prix réel")} <strong>${eur(o.prix_reel)}</strong> (${tr("réseau {reseau}, batterie {batterie}, {stock} kWh suivis en batterie", { reseau: eur(o.prix_reseau), batterie: eur(o.prix_batterie), stock: Number(o.stock_kwh).toLocaleString(LOCALE()) })}).</p>` : "";
     const grille = couleurs.map(([k, l, cl]) => `<span class="tempo-nom ${cl}">${l}</span>
-      ${["hc", "hp"].map((p) => `<span class="ligne gauche saisie-unite"><input type="number" step="0.0001" min="0" value="${e.tarifs[k][p] || ""}" placeholder="0" data-champ="electricite" data-couleur="${k}" data-periode="${p}" aria-label="Prix ${l} ${p === "hc" ? "heures creuses" : "heures pleines"}"><span>€/kWh</span></span>`).join("")}`).join("");
+      ${["hc", "hp"].map((p) => `<span class="ligne gauche saisie-unite"><input type="number" step="0.0001" min="0" value="${e.tarifs[k][p] || ""}" placeholder="0" data-champ="electricite" data-couleur="${k}" data-periode="${p}" aria-label="${esc(p === "hc" ? tr("Prix {couleur} heures creuses", { couleur: l }) : tr("Prix {couleur} heures pleines", { couleur: l }))}"><span>€/kWh</span></span>`).join("")}`).join("");
     const g = this._etat?.gains_solaires;
-    const prix = g?.prix_kwh != null ? ` Prix en ce moment : <strong>${Number(g.prix_kwh).toLocaleString("fr-FR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} €/kWh</strong>.` : "";
+    const prix = g?.prix_kwh != null ? ` ${tr("Prix en ce moment : <strong>{prix} €/kWh</strong>.", { prix: Number(g.prix_kwh).toLocaleString(LOCALE(), { minimumFractionDigits: 4, maximumFractionDigits: 4 }) })}` : "";
     return `<section class="carte">
-      <h2>Prix de l'électricité</h2>
-      <p class="aide">Prix utilisé pour valoriser les gains du surplus solaire, le rattrapage du chauffe-eau en heures creuses et le coût des chauffages électriques.${prix}</p>
+      <h2>${tr("Prix de l'électricité")}</h2>
+      <p class="aide">${tr("Prix utilisé pour valoriser les gains du surplus solaire, le rattrapage du chauffe-eau en heures creuses et le coût des chauffages électriques.")}${prix}</p>
       <div class="conditions">
         <div class="cond">
-          <span class="titre-cond">Prix du kWh</span>
-          <label class="champ col"><span>Capteur de prix (facultatif, prioritaire)</span><select data-champ="electricite" data-cle="entite_prix">
-            <option value="">— Aucun : grille Tempo ci-dessous —</option>
+          <span class="titre-cond">${tr("Prix du kWh")}</span>
+          <label class="champ col"><span>${tr("Capteur de prix (facultatif, prioritaire)")}</span><select data-champ="electricite" data-cle="entite_prix">
+            <option value="">${tr("— Aucun : grille Tempo ci-dessous —")}</option>
             ${capteursPrix.map((x) => `<option value="${esc(x)}" ${x === e.entite_prix ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>
-          <div class="grille-tempo grille-prix"><span></span><span class="cap">Creuses</span><span class="cap">Pleines</span>${grille}</div>
-          <label class="champ col"><span>Prix de base (couleur inconnue ou tarif non saisi)</span><span class="ligne gauche saisie-unite"><input type="number" step="0.0001" min="0" value="${e.prix_base || ""}" placeholder="0" data-champ="electricite" data-cle="prix_base"><span>€/kWh</span></span></label>
+          <div class="grille-tempo grille-prix"><span></span><span class="cap">${tr("Creuses")}</span><span class="cap">${tr("Pleines")}</span>${grille}</div>
+          <label class="champ col"><span>${tr("Prix de base (couleur inconnue ou tarif non saisi)")}</span><span class="ligne gauche saisie-unite"><input type="number" step="0.0001" min="0" value="${e.prix_base || ""}" placeholder="0" data-champ="electricite" data-cle="prix_base"><span>€/kWh</span></span></label>
         </div>
         <div class="cond">
-          <span class="titre-cond">Origine de l'électricité (batterie, solaire)</span>
-          ${choixPuissance("entite_pv", "Production solaire réelle (W)")}
-          ${choixPuissance("entite_batterie", "Puissance de la batterie (W, charge > 0, décharge < 0)")}
-          ${choixPuissance("entite_reseau", "Puissance prise au réseau (W)")}
-          <label class="champ col"><span>Rendement aller-retour de la batterie</span><span class="ligne gauche saisie-unite"><input type="number" step="1" min="50" max="100" value="${Math.round((e.rendement_batterie ?? 0.85) * 100)}" data-champ="electricite" data-cle="rendement_batterie"><span>%</span></span></label>
+          <span class="titre-cond">${tr("Origine de l'électricité (batterie, solaire)")}</span>
+          ${choixPuissance("entite_pv", tr("Production solaire réelle (W)"))}
+          ${choixPuissance("entite_batterie", tr("Puissance de la batterie (W, charge > 0, décharge < 0)"))}
+          ${choixPuissance("entite_reseau", tr("Puissance prise au réseau (W)"))}
+          <label class="champ col"><span>${tr("Rendement aller-retour de la batterie")}</span><span class="ligne gauche saisie-unite"><input type="number" step="1" min="50" max="100" value="${Math.round((e.rendement_batterie ?? 0.85) * 100)}" data-champ="electricite" data-cle="rendement_batterie"><span>%</span></span></label>
           ${origine}
-          <p class="aide">L'électricité consommée le jour vient surtout de la batterie et des panneaux : elle est comptée au prix réel. Solaire gratuit ; batterie au prix moyen de l'énergie qu'elle a stockée (heures creuses de la nuit, ou soleil), pertes comprises ; réseau au prix du moment. L'écart avec le prix du réseau est compté comme économie.</p>
+          <p class="aide">${tr("L'électricité consommée le jour vient surtout de la batterie et des panneaux : elle est comptée au prix réel. Solaire gratuit ; batterie au prix moyen de l'énergie qu'elle a stockée (heures creuses de la nuit, ou soleil), pertes comprises ; réseau au prix du moment. L'écart avec le prix du réseau est compté comme économie.")}</p>
         </div>
       </div>
     </section>`;
@@ -3275,17 +3326,17 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       const id = esc(ch.entity_id);
       const mois = g?.mois?.chauffage_equipements?.find((x) => x.entity_id === ch.entity_id);
       return `<tr><td><label class="champ"><input type="checkbox" ${a ? "checked" : ""} data-champ="elec-appareil" data-id="${id}" data-cle="compter"><span>${esc(this._nomChauffage(ch))}</span></label></td>
-        <td>${a ? `<span class="ligne gauche saisie-unite"><input type="number" step="50" min="0" value="${a.puissance_w}" data-champ="elec-appareil" data-id="${id}" data-cle="puissance_w" aria-label="Puissance de ${esc(this._nomChauffage(ch))}"><span>W</span></span>` : ""}</td>
-        <td>${a ? `<select data-champ="elec-appareil" data-id="${id}" data-cle="entite_puissance" aria-label="Capteur de puissance de ${esc(this._nomChauffage(ch))}">
-          <option value="">— Puissance déclarée, quand il chauffe —</option>
+        <td>${a ? `<span class="ligne gauche saisie-unite"><input type="number" step="50" min="0" value="${a.puissance_w}" data-champ="elec-appareil" data-id="${id}" data-cle="puissance_w" aria-label="${esc(tr("Puissance de {nom}", { nom: this._nomChauffage(ch) }))}"><span>W</span></span>` : ""}</td>
+        <td>${a ? `<select data-champ="elec-appareil" data-id="${id}" data-cle="entite_puissance" aria-label="${esc(tr("Capteur de puissance de {nom}", { nom: this._nomChauffage(ch) }))}">
+          <option value="">${tr("— Puissance déclarée, quand il chauffe —")}</option>
           ${puissances.map((x) => `<option value="${esc(x)}" ${x === a.entite_puissance ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select>` : ""}</td>
-        <td>${mois ? `${mois.kwh.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} kWh · ${mois.eur.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : ""}</td></tr>`;
+        <td>${mois ? `${mois.kwh.toLocaleString(LOCALE(), { maximumFractionDigits: 1 })} kWh · ${mois.eur.toLocaleString(LOCALE(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : ""}</td></tr>`;
     }).join("");
-    const total = g?.mois ? `${(g.mois.chauffage_eur || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € ce mois-ci (${(g.mois.chauffage_kwh || 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} kWh)` : "";
+    const total = g?.mois ? tr("{montant} € ce mois-ci ({energie} kWh)", { montant: (g.mois.chauffage_eur || 0).toLocaleString(LOCALE(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }), energie: (g.mois.chauffage_kwh || 0).toLocaleString(LOCALE(), { maximumFractionDigits: 1 }) }) : "";
     return `<section class="carte">
-      <h2>Chauffages électriques</h2>
-      <p class="aide">Coût de l'électricité prise sur le réseau : puissance × temps où le chauffage chauffe vraiment (thermostat en chauffe ; fil pilote en marche) × prix du kWh du moment. Le temps chauffé par le surplus solaire n'est pas compté ici (il est dans les gains). Les appareils d'un stock (poêle) n'apparaissent pas.${total ? ` <strong>${total}</strong>.` : ""}</p>
-      <table class="langages"><thead><tr><th>Chauffage</th><th>Puissance</th><th>Mesure</th><th>Ce mois-ci</th></tr></thead><tbody>${lignes}</tbody></table>
+      <h2>${tr("Chauffages électriques")}</h2>
+      <p class="aide">${tr("Coût de l'électricité prise sur le réseau : puissance × temps où le chauffage chauffe vraiment (thermostat en chauffe ; fil pilote en marche) × prix du kWh du moment. Le temps chauffé par le surplus solaire n'est pas compté ici (il est dans les gains). Les appareils d'un stock (poêle) n'apparaissent pas.")}${total ? ` <strong>${total}</strong>.` : ""}</p>
+      <table class="langages"><thead><tr><th>${tr("Chauffage")}</th><th>${tr("Puissance")}</th><th>${tr("Mesure")}</th><th>${tr("Ce mois-ci")}</th></tr></thead><tbody>${lignes}</tbody></table>
     </section>`;
   }
 
@@ -3297,36 +3348,36 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const capteurs = (unites) => Object.keys(this._hass.states).filter((x) => x.startsWith("sensor.") && unites.includes(this._hass.states[x].attributes.unit_of_measurement))
       .sort((a, b) => nomEntite(a).localeCompare(nomEntite(b), "fr"));
     const choix = (cle, libelle, liste) => `<label class="champ col"><span>${libelle}</span><select data-champ="prevision" data-cle="${cle}">
-      <option value="">— Aucun —</option>${liste.map((x) => `<option value="${esc(x)}" ${x === p[cle] ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>`;
+      <option value="">${tr("— Aucun —")}</option>${liste.map((x) => `<option value="${esc(x)}" ${x === p[cle] ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>`;
     const nombre = (cle, libelle, unite, pas = 0.1) => `<label class="champ col"><span>${libelle}</span><span class="ligne gauche saisie-unite"><input type="number" step="${pas}" min="0" value="${p[cle]}" data-champ="prevision" data-cle="${cle}"><span>${unite}</span></span></label>`;
-    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d }));
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
     const etat = info?.actif ? `<div class="chiffres chiffres-stock">
-        <div><strong>${fr(info.prevision_kwh)} kWh</strong><span>prévus ${esc(info.journee)} (Forecast.Solar)</span></div>
-        <div><strong>× ${fr(info.coefficient, 2)}</strong><span>calibration sur ${info.jours_calibration} jour(s)${info.jours_calibration ? "" : " (pas encore d'historique)"}</span></div>
-        <div><strong>${fr(info.surplus_kwh)} kWh</strong><span>surplus prévu pour la cascade</span></div>
+        <div><strong>${fr(info.prevision_kwh)} kWh</strong><span>${tr("prévus {journee} (Forecast.Solar)", { journee: esc(info.journee) })}</span></div>
+        <div><strong>× ${fr(info.coefficient, 2)}</strong><span>${tr("calibration sur {jours} jour(s)", { jours: info.jours_calibration })}${info.jours_calibration ? "" : ` (${tr("pas encore d'historique")})`}</span></div>
+        <div><strong>${fr(info.surplus_kwh)} kWh</strong><span>${tr("surplus prévu pour la cascade")}</span></div>
       </div>` : "";
     return `<section class="carte">
-      <h2>Prévision solaire</h2>
-      <label class="champ"><input type="checkbox" ${p.actif ? "checked" : ""} data-champ="prevision" data-cle="actif"><span>Reporter le rattrapage du chauffe-eau sur le solaire prévu</span></label>
-      <p class="aide">La veille, le surplus prévu (prévision × calibration − consommation de la maison (puissance de fond × durée de production) − batterie, moins une marge) couvre d'abord la durée du chauffe-eau du lendemain ; l'excédent réduit d'autant le rattrapage de la nuit en heures creuses, voire le supprime. La calibration compare chaque jour la production possible mesurée (capteur d'irradiance, insensible au bridage de la batterie pleine) à la prévision relevée le matin.</p>
+      <h2>${tr("Prévision solaire")}</h2>
+      <label class="champ"><input type="checkbox" ${p.actif ? "checked" : ""} data-champ="prevision" data-cle="actif"><span>${tr("Reporter le rattrapage du chauffe-eau sur le solaire prévu")}</span></label>
+      <p class="aide">${tr("La veille, le surplus prévu (prévision × calibration − consommation de la maison (puissance de fond × durée de production) − batterie, moins une marge) couvre d'abord la durée du chauffe-eau du lendemain ; l'excédent réduit d'autant le rattrapage de la nuit en heures creuses, voire le supprime. La calibration compare chaque jour la production possible mesurée (capteur d'irradiance, insensible au bridage de la batterie pleine) à la prévision relevée le matin.")}</p>
       ${etat}
       ${p.actif ? `<div class="conditions">
         <div class="cond">
-          <span class="titre-cond">Sources</span>
-          ${choix("entite_prevision_jour", "Prévision aujourd'hui (kWh)", capteurs(["kWh"]))}
-          ${choix("entite_prevision_demain", "Prévision demain (kWh)", capteurs(["kWh"]))}
-          ${choix("entite_production_possible", "Production possible en direct (W)", capteurs(["W", "kW"]))}
+          <span class="titre-cond">${tr("Sources")}</span>
+          ${choix("entite_prevision_jour", tr("Prévision aujourd'hui (kWh)"), capteurs(["kWh"]))}
+          ${choix("entite_prevision_demain", tr("Prévision demain (kWh)"), capteurs(["kWh"]))}
+          ${choix("entite_production_possible", tr("Production possible en direct (W)"), capteurs(["W", "kW"]))}
         </div>
         <div class="cond">
-          <span class="titre-cond">Bilan de la journée solaire</span>
-          <label class="champ col"><span>Consommation de la maison pendant la production</span><select data-champ="prevision" data-cle="mode_conso">
-            <option value="puissance" ${p.mode_conso === "puissance" ? "selected" : ""}>Puissance de fond × durée de production (suit les saisons)</option>
-            <option value="journee" ${p.mode_conso === "journee" ? "selected" : ""}>Quantité fixe par journée</option></select></label>
-          ${p.mode_conso === "puissance" ? nombre("conso_maison_w", "Puissance de fond de la maison", "W", 50) : nombre("conso_maison_kwh", "Consommation par journée solaire", "kWh")}
-          ${p.mode_conso === "puissance" && info?.actif ? `<small class="aide">${info.heures_production == null ? "Durée de production inconnue : la valeur en kWh est utilisée."
-            : `Durée de production ${esc(info.journee)} : <strong>${fr(info.heures_production)} h</strong> (${info.source_heures === "mesure" ? "mesurée sur les derniers jours" : "lever → coucher du soleil, en attendant les mesures"}), soit <strong>${fr(info.conso_maison_kwh)} kWh</strong> pour la maison.`}</small>` : ""}
-          ${nombre("batterie_kwh", "Énergie prise par la batterie avant le surplus", "kWh")}
-          ${nombre("marge_pct", "Marge de sécurité", "%", 5)}
+          <span class="titre-cond">${tr("Bilan de la journée solaire")}</span>
+          <label class="champ col"><span>${tr("Consommation de la maison pendant la production")}</span><select data-champ="prevision" data-cle="mode_conso">
+            <option value="puissance" ${p.mode_conso === "puissance" ? "selected" : ""}>${tr("Puissance de fond × durée de production (suit les saisons)")}</option>
+            <option value="journee" ${p.mode_conso === "journee" ? "selected" : ""}>${tr("Quantité fixe par journée")}</option></select></label>
+          ${p.mode_conso === "puissance" ? nombre("conso_maison_w", tr("Puissance de fond de la maison"), "W", 50) : nombre("conso_maison_kwh", tr("Consommation par journée solaire"), "kWh")}
+          ${p.mode_conso === "puissance" && info?.actif ? `<small class="aide">${info.heures_production == null ? tr("Durée de production inconnue : la valeur en kWh est utilisée.")
+            : tr("Durée de production {journee} : <strong>{heures} h</strong> ({origine}), soit <strong>{energie} kWh</strong> pour la maison.", { journee: esc(info.journee), heures: fr(info.heures_production), origine: info.source_heures === "mesure" ? tr("mesurée sur les derniers jours") : tr("lever → coucher du soleil, en attendant les mesures"), energie: fr(info.conso_maison_kwh) })}</small>` : ""}
+          ${nombre("batterie_kwh", tr("Énergie prise par la batterie avant le surplus"), "kWh")}
+          ${nombre("marge_pct", tr("Marge de sécurité"), "%", 5)}
         </div>
       </div>` : ""}
     </section>`;
@@ -3340,32 +3391,32 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const courbes = Object.keys(this._hass.states).filter((x) => x.startsWith("sensor.") && this._hass.states[x].attributes.watts)
       .sort((a, b) => nomEntite(a).localeCompare(nomEntite(b), "fr"));
     const choix = (cle, libelle) => `<label class="champ col"><span>${libelle}</span><select data-champ="prevision_courte" data-cle="${cle}">
-      <option value="">— Aucune —</option>${courbes.map((x) => `<option value="${esc(x)}" ${x === p[cle] ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>`;
+      <option value="">${tr("— Aucune —")}</option>${courbes.map((x) => `<option value="${esc(x)}" ${x === p[cle] ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>`;
     const nombre = (cle, libelle, unite, pas) => `<label class="champ col"><span>${libelle}</span><span class="ligne gauche saisie-unite"><input type="number" step="${pas}" min="0" value="${p[cle]}" data-champ="prevision_courte" data-cle="${cle}"><span>${unite}</span></span></label>`;
-    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d }));
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
     const etat = p.actif && info.source ? `<div class="chiffres chiffres-stock">
-        <div><strong>${fr(info.kwh_1h)} · ${fr(info.kwh_2h)} · ${fr(info.kwh_4h)} kWh</strong><span>prévus dans 1 h · 2 h · 4 h (${esc(info.source)})</span></div>
-        <div><strong>${info.indice == null ? "—" : fr(info.indice * 100, 0) + " %"}</strong><span>ciel clair mesuré (30 dernières min)</span></div>
-        <div><strong>× ${fr(info.facteur, 2)}</strong><span>facteur de l'installation${info.jours_facteur ? ` (${info.jours_facteur} j)` : " (par défaut)"}</span></div>
-        <div><strong>${info.ecart_1h_pct == null ? "—" : fr(info.ecart_1h_pct, 0) + " %"} · ${info.ecart_4h_pct == null ? "—" : fr(info.ecart_4h_pct, 0) + " %"}</strong><span>écart moyen à 1 h · 4 h${info.jours_precision ? ` sur ${info.jours_precision} j` : " (en observation)"}</span></div>
+        <div><strong>${fr(info.kwh_1h)} · ${fr(info.kwh_2h)} · ${fr(info.kwh_4h)} kWh</strong><span>${tr("prévus dans 1 h · 2 h · 4 h ({source})", { source: esc(tr(info.source)) })}</span></div>
+        <div><strong>${info.indice == null ? "—" : fr(info.indice * 100, 0) + " %"}</strong><span>${tr("ciel clair mesuré (30 dernières min)")}</span></div>
+        <div><strong>× ${fr(info.facteur, 2)}</strong><span>${tr("facteur de l'installation")}${info.jours_facteur ? ` (${tr("{jours} j", { jours: info.jours_facteur })})` : ` (${tr("par défaut")})`}</span></div>
+        <div><strong>${info.ecart_1h_pct == null ? "—" : fr(info.ecart_1h_pct, 0) + " %"} · ${info.ecart_4h_pct == null ? "—" : fr(info.ecart_4h_pct, 0) + " %"}</strong><span>${tr("écart moyen à 1 h · 4 h")}${info.jours_precision ? ` ${tr("sur {jours} j", { jours: info.jours_precision })}` : ` (${tr("en observation")})`}</span></div>
       </div>` : "";
     return `<section class="carte">
-      <h2>Prévision courte (prochaines heures)</h2>
-      <label class="champ"><input type="checkbox" ${p.actif ? "checked" : ""} data-champ="prevision_courte" data-cle="actif"><span>Calculer la prévision des 4 prochaines heures</span></label>
-      <p class="aide">Toutes les minutes : production de ciel clair de vos panneaux (position du soleil) × facteur de l'installation appris sur 14 jours × indice de ciel mesuré sur les 30 dernières minutes ; plus l'horizon est loin, plus la courbe météo (Open-Meteo Solar Forecast, attribut « watts ») prend le relais. Chaque prévision est comparée à la production réelle une et quatre heures plus tard : l'écart moyen sur 7 jours dira si l'on peut s'y fier (emprunt à la batterie, version suivante). Pour l'instant elle est seulement observée, elle ne pilote rien.</p>
+      <h2>${tr("Prévision courte (prochaines heures)")}</h2>
+      <label class="champ"><input type="checkbox" ${p.actif ? "checked" : ""} data-champ="prevision_courte" data-cle="actif"><span>${tr("Calculer la prévision des 4 prochaines heures")}</span></label>
+      <p class="aide">${tr("Toutes les minutes : production de ciel clair de vos panneaux (position du soleil) × facteur de l'installation appris sur 14 jours × indice de ciel mesuré sur les 30 dernières minutes ; plus l'horizon est loin, plus la courbe météo (Open-Meteo Solar Forecast, attribut « watts ») prend le relais. Chaque prévision est comparée à la production réelle une et quatre heures plus tard : l'écart moyen sur 7 jours dira si l'on peut s'y fier (emprunt à la batterie, version suivante). Pour l'instant elle est seulement observée, elle ne pilote rien.")}</p>
       ${etat}
       ${p.actif ? `<div class="conditions">
         <div class="cond">
-          <span class="titre-cond">Panneaux</span>
-          ${nombre("inclinaison", "Inclinaison", "°", 1)}
-          ${nombre("orientation", "Orientation (180 = sud, 270 = ouest)", "°", 1)}
-          ${nombre("puissance_crete_w", "Puissance crête", "W", 100)}
+          <span class="titre-cond">${tr("Panneaux")}</span>
+          ${nombre("inclinaison", tr("Inclinaison"), "°", 1)}
+          ${nombre("orientation", tr("Orientation (180 = sud, 270 = ouest)"), "°", 1)}
+          ${nombre("puissance_crete_w", tr("Puissance crête"), "W", 100)}
         </div>
         <div class="cond">
-          <span class="titre-cond">Courbe météo</span>
-          ${choix("entite_courbe", "Aujourd'hui (capteur avec attribut watts)")}
-          ${choix("entite_courbe_demain", "Demain (pour passer minuit)")}
-          <small class="aide">La production mesurée vient du capteur « Production possible en direct » de la prévision solaire, sinon de la production du surplus solaire.</small>
+          <span class="titre-cond">${tr("Courbe météo")}</span>
+          ${choix("entite_courbe", tr("Aujourd'hui (capteur avec attribut watts)"))}
+          ${choix("entite_courbe_demain", tr("Demain (pour passer minuit)"))}
+          <small class="aide">${tr("La production mesurée vient du capteur « Production possible en direct » de la prévision solaire, sinon de la production du surplus solaire.")}</small>
         </div>
       </div>` : ""}
     </section>`;
@@ -3388,7 +3439,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   }
 
   /** Bouton d'une action longue : désactivé, avec une roue et un libellé d'attente pendant le calcul. */
-  _boutonAttente(action, libelle, attente = "Calcul en cours…", classe = "petit", actif = true) {
+  _boutonAttente(action, libelle, attente = tr("Calcul en cours…"), classe = "petit", actif = true) {
     const occupe = this._occupe.has(action);
     return `<button class="${classe} ${occupe ? "occupe" : ""}" data-action="${action}" ${occupe || !actif ? "disabled" : ""} aria-busy="${occupe}">${
       occupe ? `<span class="roue" aria-hidden="true"></span>${esc(attente)}` : esc(libelle)}</button>`;
@@ -3403,9 +3454,9 @@ class ChauffageIntelligentPanneau extends HTMLElement {
       lien.download = `chauffage_intelligent_mesures_${new Date().toISOString().slice(0, 10)}.csv`;
       lien.click();
       setTimeout(() => URL.revokeObjectURL(lien.href), 5000);
-      this._message = { type: "info", texte: `Export : ${r.lignes} ligne(s).` };
+      this._message = { type: "info", texte: tr("Export : {n} ligne(s).", { n: r.lignes }) };
     } catch (e) {
-      this._message = { type: "erreur", texte: `Export impossible : ${e?.message || e}` };
+      this._message = { type: "erreur", texte: tr("Export impossible : {erreur}", { erreur: e?.message || e }) };
     }
   }
 
@@ -3417,32 +3468,32 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const calendriers = Object.keys(this._hass.states).filter((x) => x.startsWith("calendar.")).sort((a, b) => nomEntite(a).localeCompare(nomEntite(b), "fr"));
     const champ = (cle) => `data-champ="vacances" data-cle="${cle}"`;
     const periodes = v.periodes.map((p, i) => `<tr>
-        <td><input value="${esc(p.nom)}" data-champ="vacances-periode" data-index="${i}" data-cle="nom" aria-label="Nom de la période"></td>
-        <td><input type="datetime-local" value="${esc(p.debut)}" data-champ="vacances-periode" data-index="${i}" data-cle="debut" aria-label="Début"></td>
-        <td><input type="datetime-local" value="${esc(p.fin)}" data-champ="vacances-periode" data-index="${i}" data-cle="fin" aria-label="Fin"></td>
-        <td><button class="icone" data-action="retirer-periode-vacances" data-valeur="${i}" aria-label="Retirer la période">✕</button></td></tr>`).join("");
-    const fin = (t) => new Date(t).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+        <td><input value="${esc(p.nom)}" data-champ="vacances-periode" data-index="${i}" data-cle="nom" aria-label="${tr("Nom de la période")}"></td>
+        <td><input type="datetime-local" value="${esc(p.debut)}" data-champ="vacances-periode" data-index="${i}" data-cle="debut" aria-label="${tr("Début")}"></td>
+        <td><input type="datetime-local" value="${esc(p.fin)}" data-champ="vacances-periode" data-index="${i}" data-cle="fin" aria-label="${tr("Fin")}"></td>
+        <td><button class="icone" data-action="retirer-periode-vacances" data-valeur="${i}" aria-label="${tr("Retirer la période")}">✕</button></td></tr>`).join("");
+    const fin = (t) => new Date(t).toLocaleString(LOCALE(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     return `<section class="carte">
-      <h2>Vacances</h2>
-      <label class="champ"><input type="checkbox" ${v.actif ? "checked" : ""} ${champ("actif")}><span>Mode vacances automatique</span></label>
-      <p class="aide">Pendant une période de vacances (en mode Automatique) : chaque chauffage reçoit son action d'arrêt (hors-gel), la maison est considérée absente et le rattrapage du chauffe-eau en heures creuses peut être suspendu. Le mode se termine quelques heures avant la fin de la période pour retrouver une maison chaude. Présent forcé, Invité et Arrêt restent prioritaires.</p>
-      ${en ? `<p class="decision">En cours : <strong>${esc(en.nom)}</strong> — chauffage relancé le ${fin(en.fin_mode)}, retour le ${fin(en.fin)}.</p>` : ""}
+      <h2>${tr("Vacances")}</h2>
+      <label class="champ"><input type="checkbox" ${v.actif ? "checked" : ""} ${champ("actif")}><span>${tr("Mode vacances automatique")}</span></label>
+      <p class="aide">${tr("Pendant une période de vacances (en mode Automatique) : chaque chauffage reçoit son action d'arrêt (hors-gel), la maison est considérée absente et le rattrapage du chauffe-eau en heures creuses peut être suspendu. Le mode se termine quelques heures avant la fin de la période pour retrouver une maison chaude. Présent forcé, Invité et Arrêt restent prioritaires.")}</p>
+      ${en ? `<p class="decision">${tr("En cours :")} <strong>${esc(en.nom)}</strong> — ${tr("chauffage relancé le {relance}, retour le {retour}.", { relance: fin(en.fin_mode), retour: fin(en.fin) })}</p>` : ""}
       ${v.actif ? `<div class="conditions">
         <div class="cond">
-          <span class="titre-cond">Périodes</span>
-          <label class="champ col"><span>Source</span><select ${champ("source")}>
-            <option value="calendrier" ${v.source === "calendrier" ? "selected" : ""}>Calendrier Home Assistant (local, Google Agenda…)</option>
-            <option value="interne" ${v.source === "interne" ? "selected" : ""}>Périodes saisies ici</option></select></label>
-          ${v.source === "calendrier" ? `<label class="champ col"><span>Calendrier</span><select ${champ("entite_calendrier")}><option value="">— Choisir —</option>
+          <span class="titre-cond">${tr("Périodes")}</span>
+          <label class="champ col"><span>${tr("Source")}</span><select ${champ("source")}>
+            <option value="calendrier" ${v.source === "calendrier" ? "selected" : ""}>${tr("Calendrier Home Assistant (local, Google Agenda…)")}</option>
+            <option value="interne" ${v.source === "interne" ? "selected" : ""}>${tr("Périodes saisies ici")}</option></select></label>
+          ${v.source === "calendrier" ? `<label class="champ col"><span>${tr("Calendrier")}</span><select ${champ("entite_calendrier")}><option value="">${tr("— Choisir —")}</option>
               ${calendriers.map((x) => `<option value="${esc(x)}" ${x === v.entite_calendrier ? "selected" : ""}>${esc(nomEntite(x))} (${esc(x)})</option>`).join("")}</select></label>
-            <label class="champ col"><span>Seulement les événements contenant (vide = tous)</span><input value="${esc(v.mot_cle)}" ${champ("mot_cle")} placeholder="ex. vacances"></label>`
-          : `${periodes ? `<table class="langages"><thead><tr><th>Nom</th><th>Début</th><th>Fin</th><th></th></tr></thead><tbody>${periodes}</tbody></table>` : `<p class="aide">Aucune période.</p>`}
-            <button class="petit" data-action="ajouter-periode-vacances">+ Période</button>`}
+            <label class="champ col"><span>${tr("Seulement les événements contenant (vide = tous)")}</span><input value="${esc(v.mot_cle)}" ${champ("mot_cle")} placeholder="${tr("ex. vacances")}"></label>`
+          : `${periodes ? `<table class="langages"><thead><tr><th>${tr("Nom")}</th><th>${tr("Début")}</th><th>${tr("Fin")}</th><th></th></tr></thead><tbody>${periodes}</tbody></table>` : `<p class="aide">${tr("Aucune période.")}</p>`}
+            <button class="petit" data-action="ajouter-periode-vacances">${tr("+ Période")}</button>`}
         </div>
         <div class="cond">
-          <span class="titre-cond">Retour et chauffe-eau</span>
-          <label class="champ col"><span>Relancer le chauffage avant la fin de la période</span><span class="ligne gauche saisie-unite"><input type="number" step="1" min="0" value="${v.anticipation_h}" ${champ("anticipation_h")}><span>heures avant</span></span></label>
-          <label class="champ"><input type="checkbox" ${v.suspendre_chauffe_eau ? "checked" : ""} ${champ("suspendre_chauffe_eau")}><span>Suspendre le rattrapage du chauffe-eau en heures creuses (le solaire continue)</span></label>
+          <span class="titre-cond">${tr("Retour et chauffe-eau")}</span>
+          <label class="champ col"><span>${tr("Relancer le chauffage avant la fin de la période")}</span><span class="ligne gauche saisie-unite"><input type="number" step="1" min="0" value="${v.anticipation_h}" ${champ("anticipation_h")}><span>${tr("heures avant")}</span></span></label>
+          <label class="champ"><input type="checkbox" ${v.suspendre_chauffe_eau ? "checked" : ""} ${champ("suspendre_chauffe_eau")}><span>${tr("Suspendre le rattrapage du chauffe-eau en heures creuses (le solaire continue)")}</span></label>
         </div>
       </div>` : ""}
     </section>`;
@@ -3455,7 +3506,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   _rendreBilanMaison() {
     const b = this._config.bilan;
     const etat = this._etat?.bilan || {};
-    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d }));
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
     const champ = (cle, valeur, unite, pas = 1, extra = "") => `<span class="ligne gauche saisie-unite"><input type="number" step="${pas}" min="0" value="${valeur ?? ""}" data-champ="bilan" data-cle="${cle}" ${extra}><span>${unite}</span></span>`;
     const gerees = this._config.chauffages.filter((x) => !x.exclu);
     const nomCh = (e) => { const x = this._config.chauffages.find((y) => y.entity_id === e); return x?.nom || this._hass.states[e]?.attributes.friendly_name || e; };
@@ -3465,64 +3516,64 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const capteursT = Object.keys(this._hass.states).filter((e) => e.startsWith("sensor.") && this._hass.states[e].attributes.device_class === "temperature")
       .sort((a, x) => nomCh(a).localeCompare(nomCh(x), "fr"));
     const lignesPieces = b.pieces.map((p, i) => {
-      const options = [["", "Moyenne de ses chauffages"], ...p.chauffages.map((e) => [e, `Thermostat : ${nomCh(e)}`]), ...capteursT.map((e) => [e, `Capteur : ${nomCh(e)}`])];
+      const options = [["", tr("Moyenne de ses chauffages")], ...p.chauffages.map((e) => [e, tr("Thermostat : {nom}", { nom: nomCh(e) })]), ...capteursT.map((e) => [e, tr("Capteur : {nom}", { nom: nomCh(e) })])];
       if (p.temperature && !options.some(([v]) => v === p.temperature)) options.push([p.temperature, p.temperature]);
       return `<tr>
-        <td><input value="${esc(p.nom)}" data-champ="bilan-piece" data-index="${i}" data-cle="nom" aria-label="Nom de la pièce"></td>
-        <td><span class="ligne gauche saisie-unite"><input type="number" step="0.5" min="0" class="court" value="${p.surface_m2 || ""}" data-champ="bilan-piece" data-index="${i}" data-cle="surface_m2" aria-label="Surface"><span>m²</span></span></td>
-        <td><select data-champ="bilan-piece" data-index="${i}" data-cle="temperature" aria-label="Température de référence">${options.map(([v, l]) => `<option value="${esc(v)}" ${v === p.temperature ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+        <td><input value="${esc(p.nom)}" data-champ="bilan-piece" data-index="${i}" data-cle="nom" aria-label="${tr("Nom de la pièce")}"></td>
+        <td><span class="ligne gauche saisie-unite"><input type="number" step="0.5" min="0" class="court" value="${p.surface_m2 || ""}" data-champ="bilan-piece" data-index="${i}" data-cle="surface_m2" aria-label="${tr("Surface")}"><span>m²</span></span></td>
+        <td><select data-champ="bilan-piece" data-index="${i}" data-cle="temperature" aria-label="${tr("Température de référence")}">${options.map(([v, l]) => `<option value="${esc(v)}" ${v === p.temperature ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
           ${tempsPieces[p.id] != null ? `<small class="aide">${fr(tempsPieces[p.id])} °C</small>` : ""}</td>
-        <td>${p.chauffages.length ? p.chauffages.map((e) => esc(nomCh(e))).join("<br>") : `<span class="aide">aucun</span>`}</td>
-        <td><button class="icone" data-action="retirer-piece" data-index="${i}" aria-label="Retirer la pièce">✕</button></td></tr>`;
+        <td>${p.chauffages.length ? p.chauffages.map((e) => esc(nomCh(e))).join("<br>") : `<span class="aide">${tr("aucun")}</span>`}</td>
+        <td><button class="icone" data-action="retirer-piece" data-index="${i}" aria-label="${tr("Retirer la pièce")}">✕</button></td></tr>`;
     }).join("");
     const lignes = gerees.map((x) => `<tr><td>${esc(nomCh(x.entity_id))}</td>
-      <td><select data-champ="bilan-chauffage-piece" data-id="${esc(x.entity_id)}" aria-label="Pièce du chauffage">
-        <option value="">— Aucune —</option>${b.pieces.map((p) => `<option value="${esc(p.id)}" ${p.chauffages.includes(x.entity_id) ? "selected" : ""}>${esc(p.nom)}</option>`).join("")}</select></td>
-      <td>${champ(`rendement|${x.entity_id}`, b.rendements_chauffages[x.entity_id] || 1, "", 0.1, 'aria-label="Chaleur par kWh électrique" class="court"')}</td></tr>`).join("");
+      <td><select data-champ="bilan-chauffage-piece" data-id="${esc(x.entity_id)}" aria-label="${tr("Pièce du chauffage")}">
+        <option value="">${tr("— Aucune —")}</option>${b.pieces.map((p) => `<option value="${esc(p.id)}" ${p.chauffages.includes(x.entity_id) ? "selected" : ""}>${esc(p.nom)}</option>`).join("")}</select></td>
+      <td>${champ(`rendement|${x.entity_id}`, b.rendements_chauffages[x.entity_id] || 1, "", 0.1, `aria-label="${tr("Chaleur par kWh électrique")}" class="court"`)}</td></tr>`).join("");
     const sansPiece = gerees.filter((x) => !b.pieces.some((p) => p.chauffages.includes(x.entity_id))).length;
     const j = etat.dernier_jour;
     const dernier = j ? `<div class="chiffres chiffres-stock">
-        <div><strong>${fr(j.chaleur_total_kwh)} kWh</strong><span>chaleur fournie le ${new Date(`${j.j}T12:00:00`).toLocaleDateString("fr-FR")}</span></div>
-        <div><strong>${fr(j.achat_total_kwh)} kWh</strong><span>énergie achetée (électricité et combustibles)</span></div>
-        <div><strong>${fr(j.dju)}</strong><span>degrés-jours (extérieur ${fr(j.t_ext)} °C, intérieur ${fr(j.t_int)} °C)</span></div>
-      </div>` : `<p class="aide">Premier bilan journalier à minuit.</p>`;
+        <div><strong>${fr(j.chaleur_total_kwh)} kWh</strong><span>${tr("chaleur fournie le {date}", { date: new Date(`${j.j}T12:00:00`).toLocaleDateString(LOCALE()) })}</span></div>
+        <div><strong>${fr(j.achat_total_kwh)} kWh</strong><span>${tr("énergie achetée (électricité et combustibles)")}</span></div>
+        <div><strong>${fr(j.dju)}</strong><span>${tr("degrés-jours (extérieur {exterieur} °C, intérieur {interieur} °C)", { exterieur: fr(j.t_ext), interieur: fr(j.t_int) })}</span></div>
+      </div>` : `<p class="aide">${tr("Premier bilan journalier à minuit.")}</p>`;
     return `<section class="carte">
-      <h2>La maison</h2>
-      <p class="aide">Sert au bilan énergétique et, plus tard, à l'onglet Analyse : la surface ramène les déperditions au m² (qualité de l'isolation) ; la surface d'une pièce pondère sa température dans la moyenne de la maison et révèle une pièce qui perd plus que les autres.</p>
+      <h2>${tr("La maison")}</h2>
+      <p class="aide">${tr("Sert au bilan énergétique et, plus tard, à l'onglet Analyse : la surface ramène les déperditions au m² (qualité de l'isolation) ; la surface d'une pièce pondère sa température dans la moyenne de la maison et révèle une pièce qui perd plus que les autres.")}</p>
       <div class="ligne gauche">
-        <label class="champ col"><span>Surface habitable chauffée</span>${champ("surface_m2", b.surface_m2 || "", "m²", 1)}</label>
+        <label class="champ col"><span>${tr("Surface habitable chauffée")}</span>${champ("surface_m2", b.surface_m2 || "", "m²", 1)}</label>
       </div>
-      <h3>Pièces</h3>
-      <p class="aide">Une pièce regroupe un ou plusieurs chauffages (salon : poêle et radiateurs). Sa température de référence : un capteur de la pièce, le thermostat d'un de ses chauffages, ou la moyenne de ses chauffages. Le bilan garde chaque chauffage à part : changer un regroupement plus tard ne fait rien perdre.</p>
-      ${b.pieces.length ? `<div class="defilement"><table><thead><tr><th>Pièce</th><th>Surface</th><th>Température de référence</th><th>Chauffages</th><th></th></tr></thead><tbody>${lignesPieces}</tbody></table></div>` : ""}
+      <h3>${tr("Pièces")}</h3>
+      <p class="aide">${tr("Une pièce regroupe un ou plusieurs chauffages (salon : poêle et radiateurs). Sa température de référence : un capteur de la pièce, le thermostat d'un de ses chauffages, ou la moyenne de ses chauffages. Le bilan garde chaque chauffage à part : changer un regroupement plus tard ne fait rien perdre.")}</p>
+      ${b.pieces.length ? `<div class="defilement"><table><thead><tr><th>${tr("Pièce")}</th><th>${tr("Surface")}</th><th>${tr("Température de référence")}</th><th>${tr("Chauffages")}</th><th></th></tr></thead><tbody>${lignesPieces}</tbody></table></div>` : ""}
       <div class="ligne gauche">
-        <button class="petit" data-action="ajouter-piece">+ Pièce</button>
-        ${this._etat?.zones ? `<button class="petit" data-action="proposer-pieces">${b.pieces.length ? "Refaire d'après" : "Proposer d'après"} les zones de Home Assistant</button>` : ""}
+        <button class="petit" data-action="ajouter-piece">${tr("+ Pièce")}</button>
+        ${this._etat?.zones ? `<button class="petit" data-action="proposer-pieces">${b.pieces.length ? tr("Refaire d'après les zones de Home Assistant") : tr("Proposer d'après les zones de Home Assistant")}</button>` : ""}
       </div>
-      ${somme ? `<p class="aide">Total des pièces : ${fr(somme)} m²${b.surface_m2 ? ` sur ${fr(b.surface_m2)} m² habitables` : ""}.</p>` : ""}
-      <h3>Chauffages</h3>
-      <p class="aide">Pour regrouper deux pièces, rangez les chauffages de l'une dans l'autre, puis retirez la pièce vide. Rendement : chaleur fournie par kWh électrique — 1 pour un radiateur, 3 à 4 pour une clim réversible ; le poêle est compté par son stock de combustible.</p>
-      ${sansPiece && b.pieces.length ? `<p class="message">${sansPiece} chauffage(s) sans pièce.</p>` : ""}
-      <div class="defilement"><table><thead><tr><th>Chauffage</th><th>Pièce</th><th>Rendement</th></tr></thead><tbody>${lignes}</tbody></table></div>
-      <h3>Combustibles</h3>
+      ${somme ? `<p class="aide">${tr("Total des pièces : {surface} m²", { surface: fr(somme) })}${b.surface_m2 ? ` ${tr("sur {surface} m² habitables", { surface: fr(b.surface_m2) })}` : ""}.</p>` : ""}
+      <h3>${tr("Chauffages")}</h3>
+      <p class="aide">${tr("Pour regrouper deux pièces, rangez les chauffages de l'une dans l'autre, puis retirez la pièce vide. Rendement : chaleur fournie par kWh électrique — 1 pour un radiateur, 3 à 4 pour une clim réversible ; le poêle est compté par son stock de combustible.")}</p>
+      ${sansPiece && b.pieces.length ? `<p class="message">${tr("{n} chauffage(s) sans pièce.", { n: sansPiece })}</p>` : ""}
+      <div class="defilement"><table><thead><tr><th>${tr("Chauffage")}</th><th>${tr("Pièce")}</th><th>${tr("Rendement")}</th></tr></thead><tbody>${lignes}</tbody></table></div>
+      <h3>${tr("Combustibles")}</h3>
       <div class="ligne gauche">
-        <label class="champ col"><span>Pellets : énergie</span>${champ("pci|pellets", b.pci.pellets, "kWh/kg", 0.1)}</label>
-        <label class="champ col"><span>Rendement du poêle</span>${champ("rendement_stock|pellets", Math.round(b.rendements.pellets * 100), "%", 1)}</label>
-        <label class="champ col"><span>Fuel : énergie</span>${champ("pci|fuel", b.pci.fuel, "kWh/L", 0.1)}</label>
-        <label class="champ col"><span>Rendement de la chaudière</span>${champ("rendement_stock|fuel", Math.round(b.rendements.fuel * 100), "%", 1)}</label>
+        <label class="champ col"><span>${tr("Pellets : énergie")}</span>${champ("pci|pellets", b.pci.pellets, tr("kWh/kg"), 0.1)}</label>
+        <label class="champ col"><span>${tr("Rendement du poêle")}</span>${champ("rendement_stock|pellets", Math.round(b.rendements.pellets * 100), "%", 1)}</label>
+        <label class="champ col"><span>${tr("Fuel : énergie")}</span>${champ("pci|fuel", b.pci.fuel, tr("kWh/L"), 0.1)}</label>
+        <label class="champ col"><span>${tr("Rendement de la chaudière")}</span>${champ("rendement_stock|fuel", Math.round(b.rendements.fuel * 100), "%", 1)}</label>
       </div>
     </section>
     <section class="carte">
-      <h2>Bilan énergétique</h2>
-      <label class="champ"><input type="checkbox" ${b.actif ? "checked" : ""} data-champ="bilan" data-cle="actif"><span>Enregistrer le bilan énergétique</span></label>
-      <p class="aide">Chaque minute, sans calcul lourd : par pièce, températures, consignes (prévue et appliquée), énergie électrique, part solaire, énergie achetée, chaleur fournie, fenêtres et réglages manuels ; pour la maison, température extérieure, mode, Tempo et combustibles. Gardé en kWh (stable), les euros n'en sont que la traduction. Détail toutes les 5 min pour tracer les événements, bilan horaire et journalier sur plusieurs années, journal des fenêtres ouvertes, réglages manuels et changements de mode.</p>
+      <h2>${tr("Bilan énergétique")}</h2>
+      <label class="champ"><input type="checkbox" ${b.actif ? "checked" : ""} data-champ="bilan" data-cle="actif"><span>${tr("Enregistrer le bilan énergétique")}</span></label>
+      <p class="aide">${tr("Chaque minute, sans calcul lourd : par pièce, températures, consignes (prévue et appliquée), énergie électrique, part solaire, énergie achetée, chaleur fournie, fenêtres et réglages manuels ; pour la maison, température extérieure, mode, Tempo et combustibles. Gardé en kWh (stable), les euros n'en sont que la traduction. Détail toutes les 5 min pour tracer les événements, bilan horaire et journalier sur plusieurs années, journal des fenêtres ouvertes, réglages manuels et changements de mode.")}</p>
       <div class="ligne gauche">
-        <label class="champ col"><span>Détail 5 min gardé</span>${champ("detail_jours", b.detail_jours, "jours", 1)}</label>
-        <label class="champ col"><span>Bilan gardé</span>${champ("annees", b.annees, "ans", 1)}</label>
+        <label class="champ col"><span>${tr("Détail 5 min gardé")}</span>${champ("detail_jours", b.detail_jours, "jours", 1)}</label>
+        <label class="champ col"><span>${tr("Bilan gardé")}</span>${champ("annees", b.annees, "ans", 1)}</label>
       </div>
       ${dernier}
       ${this._rendreApportsEtPoele()}
-      <p class="decision">${etat.heures ? `${Number(etat.heures).toLocaleString("fr-FR")} heures et ${etat.jours} jour(s) enregistrés, ${etat.evenements} événement(s), détail de ${etat.pieces_detail} pièce(s).` : "Rien d'enregistré pour l'instant : premières heures après la mise à jour."}</p>
+      <p class="decision">${etat.heures ? tr("{heures} heures et {jours} jour(s) enregistrés, {evenements} événement(s), détail de {pieces} pièce(s).", { heures: Number(etat.heures).toLocaleString(LOCALE()), jours: etat.jours, evenements: etat.evenements, pieces: etat.pieces_detail }) : tr("Rien d'enregistré pour l'instant : premières heures après la mise à jour.")}</p>
     </section>`;
   }
 
@@ -3540,50 +3591,50 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const stocks = this._config.stocks || [];
     const zones = stocks.map((st) => {
       const choisis = b.zones_combustible[st.id] || [];
-      return `<h3>Chaleur ${esc(st.nom || st.id)} : zones alimentées</h3>
-        <p class="aide">Cochez les chauffages (zones) que ce combustible chauffe. Sa chaleur est partagée entre eux selon les minutes où chaque zone demande de la chaleur (capteur facultatif), sinon selon leur temps de chauffe. Indicatif : des pièces ouvertes se partagent la chaleur.</p>
-        <div class="defilement"><table><thead><tr><th>Alimenté</th><th>Chauffage</th><th>Capteur « demande de chaleur »</th></tr></thead><tbody>
-        ${gerees.map((x) => `<tr><td><input type="checkbox" ${choisis.includes(x.entity_id) ? "checked" : ""} data-champ="bilan" data-cle="zone|${esc(st.id)}|${esc(x.entity_id)}" aria-label="${esc(nom(x.entity_id))} alimenté"></td>
+      return `<h3>${tr("Chaleur {nom} : zones alimentées", { nom: esc(st.nom || st.id) })}</h3>
+        <p class="aide">${tr("Cochez les chauffages (zones) que ce combustible chauffe. Sa chaleur est partagée entre eux selon les minutes où chaque zone demande de la chaleur (capteur facultatif), sinon selon leur temps de chauffe. Indicatif : des pièces ouvertes se partagent la chaleur.")}</p>
+        <div class="defilement"><table><thead><tr><th>${tr("Alimenté")}</th><th>${tr("Chauffage")}</th><th>${tr("Capteur « demande de chaleur »")}</th></tr></thead><tbody>
+        ${gerees.map((x) => `<tr><td><input type="checkbox" ${choisis.includes(x.entity_id) ? "checked" : ""} data-champ="bilan" data-cle="zone|${esc(st.id)}|${esc(x.entity_id)}" aria-label="${esc(tr("{nom} alimenté", { nom: nom(x.entity_id) }))}"></td>
           <td>${esc(nom(x.entity_id))}</td>
-          <td>${choisis.includes(x.entity_id) ? `<select data-champ="bilan" data-cle="demande|${esc(x.entity_id)}" aria-label="Demande de chaleur">${options(binaires, b.demandes[x.entity_id], "— Aucun —")}</select>` : ""}</td></tr>`).join("")}
+          <td>${choisis.includes(x.entity_id) ? `<select data-champ="bilan" data-cle="demande|${esc(x.entity_id)}" aria-label="${tr("Demande de chaleur")}">${options(binaires, b.demandes[x.entity_id], "— Aucun —")}</select>` : ""}</td></tr>`).join("")}
         </tbody></table></div>`;
     }).join("");
     const aux = b.auxiliaires.map((a, i) => `<tr>
-        <td><select data-champ="bilan" data-cle="aux|${i}|entite" aria-label="Compteur">${options(compteurs, a.entite, "— Choisir —")}</select></td>
-        <td><select data-champ="bilan" data-cle="aux|${i}|chauffage" aria-label="Chauffage concerné">${options(gerees.map((x) => x.entity_id), a.chauffage, "— Maison —")}</select></td>
-        <td><button class="icone" data-action="retirer-aux" data-index="${i}" aria-label="Retirer">✕</button></td></tr>`).join("");
+        <td><select data-champ="bilan" data-cle="aux|${i}|entite" aria-label="${tr("Compteur")}">${options(compteurs, a.entite, tr("— Choisir —"))}</select></td>
+        <td><select data-champ="bilan" data-cle="aux|${i}|chauffage" aria-label="${tr("Chauffage concerné")}">${options(gerees.map((x) => x.entity_id), a.chauffage, tr("— Maison —"))}</select></td>
+        <td><button class="icone" data-action="retirer-aux" data-index="${i}" aria-label="${tr("Retirer")}">✕</button></td></tr>`).join("");
     const r = this._config.reglages?.solaire || {};
-    return `<h3>Électricité auxiliaire</h3>
-      <p class="aide">Électricité consommée par un chauffage en plus de son énergie principale : prise du poêle (allumage, ventilateurs, vis), circulateur… Un compteur en kWh est préférable (écart entre deux lectures) ; une puissance en W est intégrée minute par minute. Comptée en électricité achetée (coût compris) et en chaleur fournie.</p>
-      ${aux ? `<div class="defilement"><table><thead><tr><th>Compteur ou puissance</th><th>Chauffage concerné</th><th></th></tr></thead><tbody>${aux}</tbody></table></div>` : ""}
-      <button class="petit" data-action="ajouter-aux">+ Compteur auxiliaire</button>
+    return `<h3>${tr("Électricité auxiliaire")}</h3>
+      <p class="aide">${tr("Électricité consommée par un chauffage en plus de son énergie principale : prise du poêle (allumage, ventilateurs, vis), circulateur… Un compteur en kWh est préférable (écart entre deux lectures) ; une puissance en W est intégrée minute par minute. Comptée en électricité achetée (coût compris) et en chaleur fournie.")}</p>
+      ${aux ? `<div class="defilement"><table><thead><tr><th>${tr("Compteur ou puissance")}</th><th>${tr("Chauffage concerné")}</th><th></th></tr></thead><tbody>${aux}</tbody></table></div>` : ""}
+      <button class="petit" data-action="ajouter-aux">${tr("+ Compteur auxiliaire")}</button>
       ${zones}
-      <h3>Apports gratuits</h3>
-      <p class="aide">Chaleur que la maison reçoit sans la payer en chauffage : électroménager, éclairage et informatique (mesurés : consommation de la maison moins chauffage, chauffe-eau et auxiliaires), occupants (estimés) et soleil par les vitres (appris en comparant les journées ensoleillées, avec la production solaire comme indicateur). Ils rendent les déperditions plus justes et ont leur ligne dans l'analyse.</p>
+      <h3>${tr("Apports gratuits")}</h3>
+      <p class="aide">${tr("Chaleur que la maison reçoit sans la payer en chauffage : électroménager, éclairage et informatique (mesurés : consommation de la maison moins chauffage, chauffe-eau et auxiliaires), occupants (estimés) et soleil par les vitres (appris en comparant les journées ensoleillées, avec la production solaire comme indicateur). Ils rendent les déperditions plus justes et ont leur ligne dans l'analyse.")}</p>
       <div class="ligne gauche">
-        <label class="champ col"><span>Consommation de la maison</span><select data-champ="bilan" data-cle="entite_conso_maison">${options(puissances, b.entite_conso_maison, r.entite_consommation ? `— Celle du surplus solaire (${esc(nom(r.entite_consommation))}) —` : "— Aucune —")}</select></label>
-        <label class="champ col"><span>Production solaire (ensoleillement)</span><select data-champ="bilan" data-cle="entite_production">${options(puissances, b.entite_production, "— Celle de la prévision / du surplus —")}</select></label>
+        <label class="champ col"><span>${tr("Consommation de la maison")}</span><select data-champ="bilan" data-cle="entite_conso_maison">${options(puissances, b.entite_conso_maison, r.entite_consommation ? tr("— Celle du surplus solaire ({entite}) —", { entite: esc(nom(r.entite_consommation)) }) : tr("— Aucune —"))}</select></label>
+        <label class="champ col"><span>${tr("Production solaire (ensoleillement)")}</span><select data-champ="bilan" data-cle="entite_production">${options(puissances, b.entite_production, tr("— Celle de la prévision / du surplus —"))}</select></label>
       </div>
       <div class="ligne gauche">
-        <label class="champ col"><span>Électricité restituée en chaleur</span><span class="ligne gauche saisie-unite"><input type="number" min="0" max="100" step="5" class="court" value="${Math.round(b.part_electromenager * 100)}" data-champ="bilan" data-cle="part_electromenager"><span>%</span></span></label>
-        <label class="champ col"><span>Chaleur d'une personne présente</span><span class="ligne gauche saisie-unite"><input type="number" min="0" max="300" step="10" class="court" value="${b.occupant_w}" data-champ="bilan" data-cle="occupant_w"><span>W</span></span></label>
-        <label class="champ col"><span>Déperdition : jour écarté si l'intérieur varie de plus de</span><span class="ligne gauche saisie-unite"><input type="number" min="0.1" max="5" step="0.1" class="court" value="${b.variation_int_max}" data-champ="bilan" data-cle="variation_int_max"><span>°C</span></span></label>
+        <label class="champ col"><span>${tr("Électricité restituée en chaleur")}</span><span class="ligne gauche saisie-unite"><input type="number" min="0" max="100" step="5" class="court" value="${Math.round(b.part_electromenager * 100)}" data-champ="bilan" data-cle="part_electromenager"><span>%</span></span></label>
+        <label class="champ col"><span>${tr("Chaleur d'une personne présente")}</span><span class="ligne gauche saisie-unite"><input type="number" min="0" max="300" step="10" class="court" value="${b.occupant_w}" data-champ="bilan" data-cle="occupant_w"><span>W</span></span></label>
+        <label class="champ col"><span>${tr("Déperdition : jour écarté si l'intérieur varie de plus de")}</span><span class="ligne gauche saisie-unite"><input type="number" min="0.1" max="5" step="0.1" class="court" value="${b.variation_int_max}" data-champ="bilan" data-cle="variation_int_max"><span>°C</span></span></label>
       </div>
-      <p class="aide">Un jour où la maison se réchauffe (ou se refroidit) stocke (ou rend) de la chaleur dans les murs : compté, il fausserait la déperdition.</p>`;
+      <p class="aide">${tr("Un jour où la maison se réchauffe (ou se refroidit) stocke (ou rend) de la chaleur dans les murs : compté, il fausserait la déperdition.")}</p>`;
   }
 
   /** Enregistreur d'analyse (0.14.0) : durée gardée et export CSV. */
   _rendreEnregistreur() {
     const e = this._etat?.enregistreur || {};
-    const date = (t) => (t ? new Date(t).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+    const date = (t) => (t ? new Date(t).toLocaleString(LOCALE(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
     return `<section class="carte">
-      <h2>Enregistreur d'analyse</h2>
-      <p class="aide">L'intégration garde elle-même, minute par minute, ce qui sert à ses décisions : production possible, consommation, batterie (W et %), surplus instantané et lissé, équipements actifs, prix du kWh, mode, prévision courte. Les analyses et réglages de la cascade ne dépendent ainsi plus de l'historique de Home Assistant. Fichier séparé, écrit au plus tous les quarts d'heure (≈ 1 Mo pour 14 jours). 0 jour = arrêté.</p>
+      <h2>${tr("Enregistreur d'analyse")}</h2>
+      <p class="aide">${tr("L'intégration garde elle-même, minute par minute, ce qui sert à ses décisions : production possible, consommation, batterie (W et %), surplus instantané et lissé, équipements actifs, prix du kWh, mode, prévision courte. Les analyses et réglages de la cascade ne dépendent ainsi plus de l'historique de Home Assistant. Fichier séparé, écrit au plus tous les quarts d'heure (≈ 1 Mo pour 14 jours). 0 jour = arrêté.")}</p>
       <div class="ligne gauche">
-        <label class="champ col"><span>Durée gardée</span><span class="ligne gauche saisie-unite"><input type="number" min="0" max="60" step="1" value="${this._config.enregistreur_jours}" data-champ="enregistreur"><span>jours</span></span></label>
-        ${this._boutonAttente("exporter-enregistreur", "Télécharger (CSV)", "Préparation…", "petit", !!e.lignes)}
+        <label class="champ col"><span>${tr("Durée gardée")}</span><span class="ligne gauche saisie-unite"><input type="number" min="0" max="60" step="1" value="${this._config.enregistreur_jours}" data-champ="enregistreur"><span>${tr("jours")}</span></span></label>
+        ${this._boutonAttente("exporter-enregistreur", tr("Télécharger (CSV)"), tr("Préparation…"), "petit", !!e.lignes)}
       </div>
-      <p class="decision">${e.lignes ? `${Number(e.lignes).toLocaleString("fr-FR")} minutes enregistrées, du ${date(e.debut)} au ${date(e.fin)}.` : "Aucune mesure enregistrée pour l'instant."}</p>
+      <p class="decision">${e.lignes ? tr("{n} minutes enregistrées, du {debut} au {fin}.", { n: Number(e.lignes).toLocaleString(LOCALE()), debut: date(e.debut), fin: date(e.fin) }) : tr("Aucune mesure enregistrée pour l'instant.")}</p>
     </section>`;
   }
 
@@ -3596,51 +3647,51 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         .finally(() => { this._lectureAPropos = false; this._rendre(); });
     }
     const a = this._aPropos;
-    const n = (v) => Number(v).toLocaleString("fr-FR");
+    const n = (v) => Number(v).toLocaleString(LOCALE());
     const version = a?.version || VERSION_PANNEAU;
     const langages = a?.langages ? Object.entries(a.langages).sort((x, y) => y[1].code - x[1].code) : [];
     const max = Math.max(1, ...langages.map(([, v]) => v.code));
-    const code = !a ? `<p class="aide">Comptage en cours…</p>` : a.erreur ? `<p class="message erreur">${esc(a.erreur)}</p>` : `
+    const code = !a ? `<p class="aide">${tr("Comptage en cours…")}</p>` : a.erreur ? `<p class="message erreur">${esc(a.erreur)}</p>` : `
       <div class="chiffres">
-        <div><strong>${n(a.total.code)}</strong><span>lignes de code</span></div>
-        <div><strong>${n(a.total.lignes)}</strong><span>lignes au total</span></div>
-        <div><strong>${n(a.total.fichiers)}</strong><span>fichiers</span></div>
+        <div><strong>${n(a.total.code)}</strong><span>${tr("lignes de code")}</span></div>
+        <div><strong>${n(a.total.lignes)}</strong><span>${tr("lignes au total")}</span></div>
+        <div><strong>${n(a.total.fichiers)}</strong><span>${tr("fichiers")}</span></div>
       </div>
-      <table class="langages"><thead><tr><th>Langage</th><th>Fichiers</th><th>Lignes de code</th><th></th></tr></thead><tbody>
+      <table class="langages"><thead><tr><th>${tr("Langage")}</th><th>${tr("Fichiers")}</th><th>${tr("Lignes de code")}</th><th></th></tr></thead><tbody>
         ${langages.map(([nom, v]) => `<tr><td>${esc(nom)}</td><td>${n(v.fichiers)}</td><td>${n(v.code)}</td>
           <td class="barre-cellule"><span class="barre" style="width:${Math.round((v.code / max) * 100)}%"></span></td></tr>`).join("")}
       </tbody></table>
-      <p class="aide">Comptées sur les fichiers installés dans Home Assistant (lignes non vides), hors tests.</p>`;
+      <p class="aide">${tr("Comptées sur les fichiers installés dans Home Assistant (lignes non vides), hors tests.")}</p>`;
     const i = a?.installation || {};
     const installation = a?.installation ? `<dl class="installation">
-        <dt>Chauffages</dt><dd>${n(i.chauffages_geres)} gérés sur ${n(i.chauffages)}</dd>
-        <dt>Relais (cascade, chauffe-eau)</dt><dd>${n(i.relais)}</dd>
-        <dt>Plannings · programmes · modèles</dt><dd>${n(i.plannings)} · ${n(i.programmes)} · ${n(i.modeles)}</dd>
-        <dt>Personnes suivies</dt><dd>${n(i.personnes)}</dd>
-        <dt>Lignes du journal</dt><dd>${n(i.entrees_journal)}</dd>
-        <dt>Home Assistant</dt><dd>${esc(a.version_home_assistant || "")}</dd>
+        <dt>${tr("Chauffages")}</dt><dd>${tr("{geres} gérés sur {total}", { geres: n(i.chauffages_geres), total: n(i.chauffages) })}</dd>
+        <dt>${tr("Relais (cascade, chauffe-eau)")}</dt><dd>${n(i.relais)}</dd>
+        <dt>${tr("Plannings · programmes · modèles")}</dt><dd>${n(i.plannings)} · ${n(i.programmes)} · ${n(i.modeles)}</dd>
+        <dt>${tr("Personnes suivies")}</dt><dd>${n(i.personnes)}</dd>
+        <dt>${tr("Lignes du journal")}</dt><dd>${n(i.entrees_journal)}</dd>
+        <dt>${tr("Home Assistant")}</dt><dd>${esc(a.version_home_assistant || "")}</dd>
       </dl>` : "";
     return `<div class="a-propos">
       <section class="carte identite">
         <div class="logo grand" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/></svg></div>
         <div>
-          <h2>Chauffage intelligent</h2>
-          <p class="sous-titre">Gestion du chauffage, du surplus solaire et du chauffe-eau pour Home Assistant</p>
-          <p class="pastilles-a-propos"><span class="pastille-version">Version ${esc(version)}</span>
-            <span>Intégration <code>chauffage_intelligent</code></span><span>En production depuis le 19/12/2026</span></p>
-          <p>Conçue par <strong>${esc(AUTEUR)}</strong>, développée avec son assistant <strong>Claude</strong> (Anthropic).</p>
+          <h2>${tr("Chauffage intelligent")}</h2>
+          <p class="sous-titre">${tr("Gestion du chauffage, du surplus solaire et du chauffe-eau pour Home Assistant")}</p>
+          <p class="pastilles-a-propos"><span class="pastille-version">${tr("Version {version}", { version: esc(version) })}</span>
+            <span>${tr("Intégration")} <code>chauffage_intelligent</code></span><span>${tr("En production depuis le 19/12/2026")}</span></p>
+          <p>${tr("Conçue par")} <strong>${esc(AUTEUR)}</strong>${tr(", développée avec son assistant")} <strong>Claude</strong> ${tr("(Anthropic).")}</p>
         </div>
       </section>
       <div class="grille2">
-        <section class="carte"><h2>Code</h2>${code}</section>
-        <section class="carte"><h2>Votre installation</h2>${installation || `<p class="aide">Lecture en cours…</p>`}</section>
+        <section class="carte"><h2>${tr("Code")}</h2>${code}</section>
+        <section class="carte"><h2>${tr("Votre installation")}</h2>${installation || `<p class="aide">${tr("Lecture en cours…")}</p>`}</section>
       </div>
       ${this._rendreEnregistreur()}
       ${this._rendreEntites(a)}
       <section class="carte">
-        <h2>Fonctionnalités</h2>
-        <div class="fonctionnalites">${FONCTIONNALITES.map(([titre, liste]) => `<div class="cond"><span class="titre-cond">${esc(titre)}</span>
-          <ul>${liste.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></div>`).join("")}</div>
+        <h2>${tr("Fonctionnalités")}</h2>
+        <div class="fonctionnalites">${FONCTIONNALITES.map(([titre, liste]) => `<div class="cond"><span class="titre-cond">${esc(tr(titre))}</span>
+          <ul>${liste.map((f) => `<li>${esc(tr(f))}</li>`).join("")}</ul></div>`).join("")}</div>
       </section>
     </div>`;
   }
@@ -3651,31 +3702,30 @@ class ChauffageIntelligentPanneau extends HTMLElement {
    */
   _rendreEntites(a) {
     if (!a || a.erreur || !Array.isArray(a.entites)) return "";
-    const domaines = { sensor: "Capteur", binary_sensor: "Capteur binaire", select: "Sélecteur", switch: "Interrupteur" };
+    const domaines = traduit({ sensor: n_("Capteur"), binary_sensor: n_("Capteur binaire"), select: n_("Sélecteur"), switch: n_("Interrupteur") });
     const etat = (e) => {
-      if (e.desactivee) return `<span class="aide">désactivée</span>`;
+      if (e.desactivee) return `<span class="aide">${tr("désactivée")}</span>`;
       if (e.etat == null) return `<span class="aide">—</span>`;
       if (e.etat === "unavailable" || e.etat === "unknown") return `<span class="aide">${e.etat === "unknown" ? "inconnu" : "indisponible"}</span>`;
-      if (e.etat === "on" || e.etat === "off") return e.etat === "on" ? "allumé" : "éteint";
+      if (e.etat === "on" || e.etat === "off") return e.etat === "on" ? tr("allumé") : tr("éteint");
       const nombre = Number(e.etat);
-      const texte = e.etat !== "" && Number.isFinite(nombre) ? nombre.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : e.etat;
+      const texte = e.etat !== "" && Number.isFinite(nombre) ? nombre.toLocaleString(LOCALE(), { maximumFractionDigits: 2 }) : e.etat;
       return `${esc(texte)}${e.unite ? ` ${esc(e.unite)}` : ""}`;
     };
     const groupes = [...new Set(a.entites.map((e) => e.groupe))];
     const blocs = groupes.map((g) => {
       const liste = a.entites.filter((e) => e.groupe === g);
-      return `<tr class="groupe-entites"><th colspan="3">${esc(g)} <span class="aide">(${liste.length})</span></th></tr>` +
+      return `<tr class="groupe-entites"><th colspan="3">${esc(tr(g))} <span class="aide">(${liste.length})</span></th></tr>` +
         liste.map((e) => `<tr>
-          <td><button type="button" class="lien-entite" data-action="ouvrir-entite" data-entite="${esc(e.entity_id)}" title="Ouvrir la fiche de l'entité">${esc(e.nom)}</button>
+          <td><button type="button" class="lien-entite" data-action="ouvrir-entite" data-entite="${esc(e.entity_id)}" title="${tr("Ouvrir la fiche de l'entité")}">${esc(e.nom)}</button>
             <div class="aide"><code>${esc(e.entity_id)}</code> · ${esc(domaines[e.domaine] || e.domaine)}</div></td>
           <td class="etat-entite">${etat(e)}</td>
-          <td>${esc(e.commentaire)}</td></tr>`).join("");
+          <td>${esc(tr(e.commentaire))}</td></tr>`).join("");
     }).join("");
     return `<section class="carte" data-rubrique="entites">
-      <h2>Entités créées par l'intégration <span class="aide">(${a.entites.length})</span></h2>
-      <p class="aide">Capteurs, sélecteurs et interrupteurs utilisables dans vos tableaux de bord et vos automatisations.
-        Les entités d'un chauffage ou d'un stock apparaissent et disparaissent avec lui. Cliquez sur un nom pour ouvrir sa fiche.</p>
-      <table class="entites"><thead><tr><th>Entité</th><th>État</th><th>Rôle</th></tr></thead><tbody>${blocs}</tbody></table>
+      <h2>${tr("Entités créées par l'intégration")} <span class="aide">(${a.entites.length})</span></h2>
+      <p class="aide">${tr("Capteurs, sélecteurs et interrupteurs utilisables dans vos tableaux de bord et vos automatisations. Les entités d'un chauffage ou d'un stock apparaissent et disparaissent avec lui. Cliquez sur un nom pour ouvrir sa fiche.")}</p>
+      <table class="entites"><thead><tr><th>${tr("Entité")}</th><th>${tr("État")}</th><th>${tr("Rôle")}</th></tr></thead><tbody>${blocs}</tbody></table>
     </section>`;
   }
 
@@ -3687,19 +3737,19 @@ class ChauffageIntelligentPanneau extends HTMLElement {
     const filtre = this._filtreJournal || "";
     const toutes = this._etat?.journal || [];
     const entites = [...new Set(toutes.map((l) => l.entite))];
-    const choix = [`<option value="">Tout</option>`, ...entites.map((e) => {
+    const choix = [`<option value="">${tr("Tout")}</option>`, ...entites.map((e) => {
       const ch = this._config.chauffages.find((c) => c.entity_id === e);
-      const nom = e ? (ch ? this._nomChauffage(ch) : e) : "Général";
+      const nom = e ? (ch ? this._nomChauffage(ch) : e) : tr("Général");
       return `<option value="${esc(e || "__general")}" ${filtre === (e || "__general") ? "selected" : ""}>${esc(nom)}</option>`;
     })].join("");
     const lignes = toutes.filter((l) => !filtre || (l.entite || "__general") === filtre).map((l) => {
       const ch = this._config.chauffages.find((c) => c.entity_id === l.entite);
-      const qui = l.entite ? (ch ? this._nomChauffage(ch) : l.entite) : "Général";
-      const date = new Date(l.date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const qui = l.entite ? (ch ? this._nomChauffage(ch) : l.entite) : tr("Général");
+      const date = new Date(l.date).toLocaleString(LOCALE(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
       return `<tr><td>${esc(date)}</td><td>${esc(qui)}</td><td>${esc(l.texte)}</td></tr>`;
     }).join("");
-    return `<section class="carte"><div class="ligne"><h2>Journal</h2><span class="ligne"><select id="filtre-journal" aria-label="Filtrer le journal">${choix}</select><button data-action="recharger">Actualiser</button></span></div>
-      <table><thead><tr><th>Date</th><th>Chauffage</th><th>Action</th></tr></thead><tbody>${lignes || `<tr><td colspan="3" class="aide">Rien pour l'instant.</td></tr>`}</tbody></table></section>`;
+    return `<section class="carte"><div class="ligne"><h2>${tr("Journal")}</h2><span class="ligne"><select id="filtre-journal" aria-label="${tr("Filtrer le journal")}">${choix}</select><button data-action="recharger">${tr("Actualiser")}</button></span></div>
+      <table><thead><tr><th>${tr("Date")}</th><th>${tr("Chauffage")}</th><th>${tr("Action")}</th></tr></thead><tbody>${lignes || `<tr><td colspan="3" class="aide">${tr("Rien pour l'instant.")}</td></tr>`}</tbody></table></section>`;
   }
 }
 

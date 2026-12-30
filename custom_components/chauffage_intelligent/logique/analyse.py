@@ -30,6 +30,7 @@ from statistics import median
 from typing import Any
 
 from .bilan import COLONNES_PIECE_HEURE, ReglagesBilan
+from .textes import langue as tr_langue, n_, tr
 
 I = {c: n for n, c in enumerate(COLONNES_PIECE_HEURE)}
 JOURS_FIABLES = 10  # déperditions « fiables » à partir de ce nombre de journées couvertes…
@@ -306,7 +307,7 @@ def decomposer(a: dict[str, Any], b: dict[str, Any], fenetres_a: float, fenetres
     """Écart de chaleur A − B réparti par cause (kWh), puis achat et euros."""
     nA, nB = a["heures_mesurees"], b["heures_mesurees"]
     if nA == 0 or nB == 0 or b["dh"] <= 1:
-        return {"possible": False, "raison": "Pas assez de mesures sur l'une des deux périodes."}
+        return {"possible": False, "raison": tr("Pas assez de mesures sur l'une des deux périodes.")}
     # Modèle : chaleur = H × degrés-heures − apports gratuits
     h = (b["chaleur_mesuree_kwh"] + b["gains_mesures_kwh"]) / b["dh"]  # kWh par degré-heure
     echelle = nA / nB
@@ -353,8 +354,8 @@ def decomposer(a: dict[str, Any], b: dict[str, Any], fenetres_a: float, fenetres
 def expliquer(d: dict[str, Any], a: dict[str, Any], b: dict[str, Any]) -> list[dict[str, Any]]:
     """Le « pourquoi » : une phrase par cause notable, de la plus grande à la plus petite."""
     if not d.get("possible"):
-        return [{"cause": "aucune", "kwh": 0, "texte": d.get("raison", "Analyse impossible.")}]
-    fr = lambda v, n=1: f"{v:,.{n}f}".replace(",", " ").replace(".", ",")  # noqa: E731
+        return [{"cause": "aucune", "kwh": 0, "texte": d.get("raison", tr("Analyse impossible."))}]
+    fr = lambda v, n=1: (f"{v:,.{n}f}" if tr_langue() == "en" else f"{v:,.{n}f}".replace(",", " ").replace(".", ","))  # noqa: E731
     signe = lambda v: ("+" if v >= 0 else "−") + fr(abs(v)) + " kWh"  # noqa: E731
     total = abs(d["etudiee_kwh"]) or 1.0
     phrases = []
@@ -364,13 +365,14 @@ def expliquer(d: dict[str, Any], a: dict[str, Any], b: dict[str, Any]) -> list[d
             ecart = e["ext_a"] - e["ext_b"]
             if abs(ecart) < 0.1:
                 continue
-            texte = (f"{'Plus froid' if ecart < 0 else 'Plus doux'} : {fr(abs(ecart))} °C "
-                     f"{'de moins' if ecart < 0 else 'de plus'} dehors en moyenne ({fr(e['ext_a'])} °C contre {fr(e['ext_b'])} °C)")
+            texte = tr(n_("Plus froid : {ecart} °C de moins dehors en moyenne ({a} °C contre {b} °C)") if ecart < 0
+                       else n_("Plus doux : {ecart} °C de plus dehors en moyenne ({a} °C contre {b} °C)"),
+                       ecart=fr(abs(ecart)), a=fr(e['ext_a']), b=fr(e['ext_b']))
         elif e["cause"] == "manuel":
             if e["heures"] < 0.1 and e["heures_ref"] < 0.1:
                 continue
-            texte = (f"Réglages manuels : {fr(e['heures'], 0)} h de consigne changée à la main"
-                     f" (contre {fr(e['heures_ref'], 0)} h)")
+            texte = tr("Réglages manuels : {heures} h de consigne changée à la main (contre {reference} h)",
+                       heures=fr(e['heures'], 0), reference=fr(e['heures_ref'], 0))
         elif e["cause"] == "planning":
             ecart = e["ecart_hors_manuel"]  # écart d'intérieur hors réglages manuels
             if abs(ecart) < 0.05:
@@ -378,33 +380,35 @@ def expliquer(d: dict[str, Any], a: dict[str, Any], b: dict[str, Any]) -> list[d
             absence = e["absent_h"] - e["absent_ref_h"]
             detail_absence = ""
             if abs(absence) >= 1:
-                detail_absence = f", {fr(abs(absence), 0)} h d'absence {'de plus' if absence > 0 else 'de moins'}"
-            texte = (f"Planning et présence : intérieur {'plus chaud' if ecart >= 0 else 'plus frais'} de "
-                     f"{fr(abs(ecart))} °C hors réglages manuels{detail_absence}")
+                detail_absence = ", " + tr(n_("{heures} h d'absence de plus") if absence > 0 else n_("{heures} h d'absence de moins"),
+                                           heures=fr(abs(absence), 0))
+            texte = tr(n_("Planning et présence : intérieur plus chaud de {ecart} °C hors réglages manuels") if ecart >= 0
+                       else n_("Planning et présence : intérieur plus frais de {ecart} °C hors réglages manuels"),
+                       ecart=fr(abs(ecart))) + detail_absence
         elif e["cause"] == "gratuits":
             if abs(k) < 0.1:
                 continue
-            texte = (f"Apports gratuits : {fr(e['gains'])} kWh (contre {fr(e['gains_ref'])}) — "
-                     "électroménager, occupants et soleil par les vitres")
+            texte = tr("Apports gratuits : {gains} kWh (contre {reference}) — électroménager, occupants et soleil par les vitres",
+                       gains=fr(e['gains']), reference=fr(e['gains_ref']))
         elif e["cause"] == "fenetres":
             if e["minutes"] < 1 and e["minutes_ref"] < 1:
                 continue
-            texte = (f"Fenêtres ouvertes : {fr(e['minutes'], 0)} min (contre {fr(e['minutes_ref'], 0)} min) ; "
-                     "surcroît estimé sur les radiateurs électriques seulement")
+            texte = tr("Fenêtres ouvertes : {minutes} min (contre {reference} min) ; surcroît estimé sur les radiateurs électriques seulement",
+                       minutes=fr(e['minutes'], 0), reference=fr(e['minutes_ref'], 0))
         else:
             pct = 100 * abs(k) / total
-            texte = (f"Non expliqué : {fr(pct, 0)} % — "
-                     + ("faible, rien à signaler" if pct < SEUIL_FAIBLE_PCT
-                        else "à surveiller : vent, ouvertures sans capteur, ou mesure du poêle"))
+            texte = (tr("Non expliqué : {pourcentage} % —", pourcentage=fr(pct, 0)) + " "
+                     + (tr("faible, rien à signaler") if pct < SEUIL_FAIBLE_PCT
+                        else tr("à surveiller : vent, ouvertures sans capteur, ou mesure du poêle")))
         phrases.append({"cause": e["cause"], "kwh": k, "texte": texte, "signe": signe(k)})
     phrases.sort(key=lambda p: (p["cause"] == "reste", -abs(p["kwh"])))
     if abs(d["solaire_kwh"]) >= 0.1 or a["solaire_kwh"] >= 0.1:
         phrases.append({"cause": "solaire", "kwh": -d["solaire_kwh"], "signe": signe(-d["solaire_kwh"]),
-                        "texte": f"Achat : le solaire a fourni {fr(a['solaire_kwh'])} kWh (contre {fr(b['solaire_kwh'])})"})
+                        "texte": tr("Achat : le solaire a fourni {energie} kWh (contre {reference})", energie=fr(a['solaire_kwh']), reference=fr(b['solaire_kwh']))})
     if d.get("prix_eur") is not None and abs(d["prix_eur"]) >= 0.05:
         phrases.append({"cause": "prix", "kwh": 0, "eur": d["prix_eur"],
                         "signe": ("+" if d["prix_eur"] >= 0 else "−") + fr(abs(d["prix_eur"]), 2) + " €",
-                        "texte": f"Prix moyen de l'électricité : {fr(a['prix_moyen'], 4)} €/kWh contre {fr(b['prix_moyen'], 4)}"})
+                        "texte": tr("Prix moyen de l'électricité : {prix} €/kWh contre {reference}", prix=fr(a['prix_moyen'], 4), reference=fr(b['prix_moyen'], 4))})
     return phrases
 
 

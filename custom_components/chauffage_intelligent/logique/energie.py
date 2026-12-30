@@ -36,6 +36,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
+from .textes import tr
 
 ENERGIES_STOCK = {"pellets": "kg", "fuel": "L"}  # énergie -> unité
 MODES_CONSOMMATION = ("taux", "compteur")
@@ -788,9 +789,9 @@ def historique_couts(
     courantes, precedentes = cles[n:], cles[:n]
     return {
         "periode": periode,
-        "postes": [["chauffage", "Électricité chauffage"], ["auxiliaire", "Électricité auxiliaire (poêle…)"],
+        "postes": [["chauffage", tr("Électricité chauffage")], ["auxiliaire", tr("Électricité auxiliaire (poêle…)")],
                    *[[i, nom] for i, nom in postes_stock],
-                   ["hc", "Chauffe-eau en heures creuses"], ["force", "Chauffe-eau forcé"], ["solaire", "Gain solaire"]],
+                   ["hc", tr("Chauffe-eau en heures creuses")], ["force", tr("Chauffe-eau forcé")], ["solaire", tr("Gain solaire")]],
         "barres": [
             {"cle": c, **{p: round(v, 2) for p, v in seaux[c].items()},
              "kwh": {p: round(v, 2) for p, v in kwh[c].items()}}

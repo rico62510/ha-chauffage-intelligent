@@ -21,6 +21,10 @@ from .modeles import (
     CRITERE_SUPERIEUR,
     Chauffage,
 )
+from .textes import n_, nombre, tr
+
+# 0.21.0 : couleurs Tempo affichées dans les raisons
+NOMS_COULEURS = {"bleu": n_("bleu"), "blanc": n_("blanc"), "rouge": n_("rouge")}
 
 # ----- Présence --------------------------------------------------------------------
 
@@ -99,12 +103,13 @@ def condition_tempo(
     if couleur is None or heures_creuses is None:
         # 0.20.0 : réglage propre au chauffage, sinon réglage général
         permis = indisponible_vrai if chauffage.tempo_secours is None else chauffage.tempo_secours
-        return (True, "") if permis else (False, "Tempo indisponible (secours : pas de chauffe)")
+        return (True, "") if permis else (False, tr("Tempo indisponible (secours : pas de chauffe)"))
     periode = "hc" if heures_creuses else "hp"
     actif = chauffage.tempo_grille.get(couleur, {}).get(periode, True)
     if actif:
         return True, ""
-    return False, f"Tempo {couleur} {'HC' if heures_creuses else 'HP'}"
+    return False, tr("Tempo {couleur} {periode}", couleur=tr(NOMS_COULEURS.get(couleur, couleur)),
+                     periode=tr("HC") if heures_creuses else tr("HP"))
 
 
 # ----- Température extérieure -------------------------------------------------------
@@ -163,7 +168,7 @@ class EvaluateurTempExt:
             self.etats.pop(chauffage.entity_id, None)
             return True, ""
         if temperature is None:
-            return (True, "") if indisponible_vrai else (False, "Température extérieure indisponible")
+            return (True, "") if indisponible_vrai else (False, tr("Température extérieure indisponible"))
 
         etat = self.etats.setdefault(chauffage.entity_id, _EtatTempExt())
         cible = _cible_sans_delai(type_critere, temperature, float(seuil), critere.get("seuil2"),
@@ -182,7 +187,7 @@ class EvaluateurTempExt:
 
         if etat.valeur:
             return True, ""
-        return False, f"Température extérieure {temperature:.1f} °C".replace(".", ",")
+        return False, tr("Température extérieure {temperature} °C", temperature=nombre(temperature, 1))
 
 
 # ----- Cycles des appareils --------------------------------------------------------
@@ -204,14 +209,14 @@ def attente_cycle(
     minutes = (maintenant - depuis + TOLERANCE).total_seconds() / 60  # tolérance : voir temps.py
     if allume:  # on veut éteindre
         attente = max(chauffage.duree_demarrage, chauffage.marche_min)
-        libelle = "cycle de démarrage" if chauffage.duree_demarrage >= chauffage.marche_min else "marche minimale"
+        libelle = tr("cycle de démarrage") if chauffage.duree_demarrage >= chauffage.marche_min else tr("marche minimale")
     else:  # on veut allumer
         attente = max(chauffage.duree_arret, chauffage.arret_min)
-        libelle = "cycle d'arrêt" if chauffage.duree_arret >= chauffage.arret_min else "arrêt minimal"
+        libelle = tr("cycle d'arrêt") if chauffage.duree_arret >= chauffage.arret_min else tr("arrêt minimal")
     if minutes >= attente:
         return None
     reste = max(1, round(attente - minutes))
-    return f"En attente : {libelle} ({reste} min)"
+    return tr("En attente : {cycle} ({minutes} min)", cycle=libelle, minutes=reste)
 
 
 def fin_attente_cycle(
