@@ -14,8 +14,8 @@
   "documentation": "https://github.com/rico62510/ha-chauffage-intelligent",
   "integration_type": "service",
   "iot_class": "calculated",
+  "issue_tracker": "https://github.com/rico62510/ha-chauffage-intelligent/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.22.0",
-  "issue_tracker": "https://github.com/rico62510/ha-chauffage-intelligent/issues"
+  "version": "0.22.0"
 }

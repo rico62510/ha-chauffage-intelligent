@@ -149,9 +149,12 @@ elle s'active dans le panneau dès que la source correspondante existe.
 
 Avec le Marketplace de Home Assistant (2026.11 ou plus récent) :
 
+[![Ouvrir dans le Marketplace de votre Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=rico62510&repository=ha-chauffage-intelligent&category=integration)
+
 1. Faire une sauvegarde de Home Assistant.
-2. Paramètres → Marketplace → **Ajouter depuis un lien** → `rico62510/ha-chauffage-intelligent`
-   (type : Intégration). Home Assistant demande de relier un compte GitHub la première fois.
+2. Cliquer sur le bouton ci-dessus (ou Paramètres → Marketplace → **Ajouter depuis un lien** →
+   `rico62510/ha-chauffage-intelligent`, type : Intégration). Home Assistant demande de relier un compte GitHub la
+   première fois, tant que l'intégration n'est pas dans le catalogue officiel.
 3. Installer « Chauffage intelligent sur mesure », puis redémarrer Home Assistant.
 4. Paramètres → Appareils et services → Ajouter une intégration → « Chauffage intelligent sur mesure ».
 5. Ouvrir le panneau « Chauffage » de la barre latérale pour tout régler
