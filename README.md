@@ -6,6 +6,42 @@ convecteurs électriques…). Son objectif : faire chauffer, à chaque moment de
 journée, le système le plus économique, en particulier pour les abonnés Tempo qui
 produisent leur électricité (solaire, hydroélectricité…).
 
+> [!WARNING]
+> **Avertissement — à lire avant d'installer**
+>
+> Cette intégration n'a pas été écrite par un développeur professionnel, mais par un
+> simple passionné de Home Assistant. Je l'ai créée pour mes propres besoins : elle
+> remplace chez moi de nombreuses automatisations, entrées (helpers) et capteurs, afin
+> de simplifier et de personnaliser la gestion du chauffage.
+>
+> Elle est partagée gratuitement, **telle quelle, sans aucune garantie**. Je ne peux pas
+> être tenu responsable d'un dysfonctionnement ni de ses conséquences : inconfort,
+> surconsommation, facture d'énergie, matériel abîmé, gel… Vous l'installez et l'utilisez
+> sous votre propre responsabilité.
+>
+> Quelques précautions :
+> - faites une **sauvegarde** de Home Assistant avant chaque installation ou mise à jour ;
+> - gardez les **sécurités propres à vos appareils** (thermostat de sécurité du poêle ou
+>   de la chaudière, hors-gel, protections électriques) : l'intégration ne les remplace pas ;
+> - surveillez le comportement de vos chauffages les premiers jours ;
+> - en cas de doute, coupez l'intégration (mode Arrêt) et reprenez la main.
+>
+> Les traductions (anglais, allemand, néerlandais, espagnol, italien) peuvent contenir des
+> maladresses : signalez-les dans une *issue* GitHub.
+
+> [!WARNING]
+> **Disclaimer — please read before installing**
+>
+> This integration was not written by a professional developer but by a Home Assistant
+> enthusiast, for his own needs: it replaces many automations, helpers and sensors to
+> provide simple, tailor-made heating management.
+>
+> It is shared free of charge, **as is, without any warranty**. The author cannot be held
+> liable for any malfunction or its consequences (discomfort, energy overuse, bills,
+> damaged equipment, freezing…). Install and use it at your own risk. Always make a backup
+> first, keep your devices' own safety features, and watch your heaters during the first
+> days. Translations may be imperfect: please report issues on GitHub.
+
 ![Carte du tableau de bord](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/carte-sections.png)
 
 ## Ce qu'elle fait
@@ -29,7 +65,7 @@ Home Assistant.
 
 Fonctionne en local, sans abonnement. Seule exception, au choix : la couleur Tempo peut être lue
 sur un service en ligne gratuit (api-couleur-tempo.fr), avec une mémoire qui couvre les coupures d'Internet.
-Interface en français.
+Interface en français, anglais, allemand, néerlandais, espagnol et italien.
 
 ## Captures
 
