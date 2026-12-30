@@ -62,9 +62,12 @@ def test_piece_deja_plus_fraiche_ou_plus_chaude():
     # Pièce à 18 °C pour une consigne de 20 °C : baisser à 19 °C ne change rien
     r = simuler(semaine(t_int=18.0), reglages(), -1.0)
     assert r["simule"]["chaleur_kwh"] == pytest.approx(0.0)
-    # Pièce à 22 °C (apports gratuits) : monter la consigne à 21 °C ne change rien
-    r = simuler(semaine(t_int=22.0), reglages(), 1.0)
+    # Pièce à 18 °C : monter la consigne ne sert à rien (le chauffage n'y arrivait pas)
+    r = simuler(semaine(t_int=18.0), reglages(), 1.0)
     assert r["simule"]["chaleur_kwh"] == pytest.approx(0.0)
+    # Pièce à 22 °C alors qu'elle chauffait (dépassement du poêle) : elle suit le décalage
+    r = simuler(semaine(t_int=22.0), reglages(), -1.0)
+    assert r["simule"]["chaleur_kwh"] < 0
 
 
 def test_chauffage_arrete_n_economise_rien():
@@ -136,4 +139,5 @@ def test_ecart_interieur():
     assert ecart_interieur(18.0, 20.0, 1.0) == 0.0  # n'atteignait pas sa consigne : monter ne sert à rien
     assert ecart_interieur(18.0, 20.0, -3.0) == pytest.approx(-1.0)  # 17 °C : 1 °C sous la pièce
     assert ecart_interieur(22.0, 20.0, -1.0) == 0.0  # chauffée par ailleurs : baisser ne change rien
+    assert ecart_interieur(21.0, 19.0, -1.0, chauffe=True) == -1.0  # dépassement du poêle : suit
     assert ecart_interieur(22.0, 20.0, 3.0) == pytest.approx(1.0)

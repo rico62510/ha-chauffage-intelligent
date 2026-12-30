@@ -45,20 +45,24 @@ DH_MIN = 24.0  # degrés-heures minimum pour mesurer H sur la période
 TOLERANCE = 0.5  # °C : une pièce à moins de 0,5 °C de sa consigne est « tenue » à la consigne
 
 
-def ecart_interieur(t: float, consigne: float, ecart: float) -> float:
+def ecart_interieur(t: float, consigne: float, ecart: float, chauffe: bool = False) -> float:
     """Changement de la température intérieure (°C) si la consigne est décalée de ``ecart``.
 
-    * pièce tenue à sa consigne (à ±0,5 °C) : elle suit le décalage ;
+    ``chauffe`` : la pièce a reçu de la chaleur de ses chauffages pendant l'heure.
+
+    * pièce tenue à sa consigne (à ±0,5 °C), ou au-dessus alors qu'elle chauffait
+      (dépassement d'un poêle qui finit son cycle) : elle suit le décalage ;
     * pièce plus fraîche que sa consigne (chauffage au maximum, ou arrêté par une
       condition) : monter la consigne n'y change rien ; la baisser ne change quelque
       chose que si la nouvelle consigne passe sous la température de la pièce ;
-    * pièce plus chaude que sa consigne (apports gratuits, chaleur venue d'à côté) : la
-      baisser n'y change rien ; la monter ne compte qu'au-delà de la température atteinte.
+    * pièce plus chaude que sa consigne sans chauffer (apports gratuits, chaleur venue
+      d'à côté) : la baisser n'y change rien ; la monter ne compte qu'au-delà de la
+      température atteinte.
     """
     nouvelle = consigne + ecart
     if t < consigne - TOLERANCE:
         return min(0.0, nouvelle - t) if ecart < 0 else 0.0
-    if t > consigne + TOLERANCE:
+    if t > consigne + TOLERANCE and not chauffe:
         return max(0.0, nouvelle - t) if ecart > 0 else 0.0
     return ecart
 
@@ -204,6 +208,9 @@ def simuler(
     for heure in heures:
         touchee = False
         par_unite: dict[str, list[float]] = {}  # unité -> [consigne la plus haute, somme t, n]
+        combustibles = _parts_combustible(heure, reglages)
+        chauffees = {unite_de[e] for e, v in heure["pieces"].items()
+                     if (v[I["chaleur_kwh"]] or 0.0) > 0.01 or sum(c for c, _q in combustibles.get(e, {}).values()) > 0.01}
         for e, v in heure["pieces"].items():
             consigne, t = v[I["consigne"]], v[I["t_int"]]
             if consigne is None:
@@ -221,7 +228,7 @@ def simuler(
                 if not n:
                     continue
                 t = somme_t / n
-            dt = ecart_interieur(t, consigne, ecart)
+            dt = ecart_interieur(t, consigne, ecart, u in chauffees)
             if dt == 0:
                 continue
             cle = (u, heure["h"][:10])
