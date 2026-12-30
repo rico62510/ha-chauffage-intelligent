@@ -116,7 +116,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.22.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.22.2** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -502,6 +502,12 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_sur_mesure/exporter` (administrateur).
+
+## Catalogue du Marketplace (version 0.22.2)
+
+Aucun changement de fonctionnement : cette version est publiée après le passage des contrôles
+automatiques du Marketplace (HACS et hassfest), condition pour demander l'entrée de
+l'intégration dans le catalogue officiel, visible par tous les utilisateurs de Home Assistant.
 
 ## Corrections (version 0.22.1)
 

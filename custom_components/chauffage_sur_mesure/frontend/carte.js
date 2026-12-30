@@ -33,7 +33,7 @@
  * Configuration visuelle : éditeur « chauffage-sur-mesure-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.22.1";
+const VERSION_CARTE = "0.22.2";
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
