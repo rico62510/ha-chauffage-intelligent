@@ -97,7 +97,9 @@ def condition_tempo(
     if ignorer or not chauffage.tempo_actif:
         return True, ""
     if couleur is None or heures_creuses is None:
-        return (True, "") if indisponible_vrai else (False, "Tempo indisponible")
+        # 0.20.0 : réglage propre au chauffage, sinon réglage général
+        permis = indisponible_vrai if chauffage.tempo_secours is None else chauffage.tempo_secours
+        return (True, "") if permis else (False, "Tempo indisponible (secours : pas de chauffe)")
     periode = "hc" if heures_creuses else "hp"
     actif = chauffage.tempo_grille.get(couleur, {}).get(periode, True)
     if actif:

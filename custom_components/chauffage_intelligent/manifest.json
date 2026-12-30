@@ -16,6 +16,6 @@
   "iot_class": "calculated",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.19.2",
+  "version": "0.20.0",
   "issue_tracker": "https://github.com/rico62510/ha-chauffage-intelligent/issues"
 }

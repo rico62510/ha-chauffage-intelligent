@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-GROUPES: tuple[str, ...] = ("Maison", "Chauffages", "Solaire et prévision", "Chauffe-eau et relais", "Stocks", "Autres")
+GROUPES: tuple[str, ...] = ("Maison", "Tempo", "Chauffages", "Solaire et prévision", "Chauffe-eau et relais", "Stocks", "Autres")
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,15 @@ EXACTES: dict[str, Description] = {
     "mode_effectif": Description("Maison", "Mode réellement appliqué (Arrêt, Absent, Présent…), avec sa raison et ses échéances en attributs."),
     "personnes_presentes": Description("Maison", "Nombre de personnes dans leur rayon de présence ; détail par personne en attributs."),
     "presence_globale": Description("Maison", "Allumé quand au moins une personne est présente, après le délai d'absence."),
-    "periode_tempo": Description("Maison", "Période Tempo telle que l'intégration la comprend (ex. « bleu HC ») ; température extérieure en attribut."),
+    "periode_tempo": Description("Tempo", "Période Tempo telle que l'intégration la comprend (ex. « bleu HC ») ; température extérieure, source et état de la source en attributs."),
+    "tempo_couleur_aujourdhui": Description("Tempo", "Couleur Tempo du jour (bleu, blanc, rouge), de 6 h à 6 h. Utilisable à la place de l'intégration RTE Tempo."),
+    "tempo_couleur_demain": Description("Tempo", "Couleur du lendemain, publiée vers 11 h (source « service en ligne » seulement)."),
+    "tempo_heures_creuses": Description("Tempo", "Allumé pendant les heures creuses (22 h - 6 h par défaut, réglables dans l'onglet Général)."),
+    "tempo_prix_kwh": Description("Tempo", "Prix du kWh en ce moment selon la couleur et la période ; grille du service en attribut."),
+    "tempo_jours_bleu": Description("Tempo", "Jours bleus restants dans la saison Tempo (service en ligne)."),
+    "tempo_jours_blanc": Description("Tempo", "Jours blancs restants dans la saison Tempo (service en ligne)."),
+    "tempo_jours_rouge": Description("Tempo", "Jours rouges restants dans la saison Tempo (service en ligne)."),
+    "tempo_probleme": Description("Tempo", "Allumé si la source Tempo ne répond pas (Internet, service ou capteur) : l'intégration applique alors la couleur en mémoire puis le réglage de secours. Idéal pour une notification."),
     "ignorer_tempo": Description("Maison", "Allumé : la couleur Tempo est ignorée pour tous les chauffages."),
     "temperature_moyenne": Description("Maison", "Moyenne des températures des chauffages actifs ; liste des chauffages pris en compte en attribut."),
     "fin_invite": Description("Maison", "Heure de fin du mode Invité en cours (vide hors mode Invité)."),

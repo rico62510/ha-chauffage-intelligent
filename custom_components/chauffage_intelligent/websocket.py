@@ -80,7 +80,7 @@ def ws_lire(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                     for m in coordinateur.mesures_personnes
                 ],
             },
-            "tempo": {"couleur": coordinateur.tempo[0], "heures_creuses": coordinateur.tempo[1]},
+            "tempo": coordinateur.infos_tempo(),  # 0.20.0 : source, état, alerte, lendemain
             "temperature_exterieure": coordinateur.temperature_exterieure,
             # Lot 3 : surplus solaire et anticipation du retour
             "solaire": {
@@ -238,7 +238,7 @@ def ws_carte(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
                 "present_force": etat.present_force,
                 "invite_fin": etat.invite_fin.isoformat() if etat.invite_fin else None,
             },
-            "tempo": {"couleur": coordinateur.tempo[0], "heures_creuses": coordinateur.tempo[1]},
+            "tempo": coordinateur.infos_tempo(),  # 0.20.0 : source, état, alerte, lendemain
             "saison": coordinateur.saison(),
             "temperature_exterieure": coordinateur.temperature_exterieure,
             "personnes_presentes": [m.nom for m in coordinateur.mesures_personnes if m.present],

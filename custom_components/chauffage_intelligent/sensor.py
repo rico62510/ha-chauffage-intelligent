@@ -28,6 +28,11 @@ async def async_setup_entry(
         CapteurModeEffectif(coordinateur),
         CapteurPresence(coordinateur),
         CapteurTempo(coordinateur),
+        # 0.20.0 : capteurs Tempo pour se passer d'une autre intégration
+        CapteurTempoCouleur(coordinateur, demain=False),
+        CapteurTempoCouleur(coordinateur, demain=True),
+        CapteurTempoPrix(coordinateur),
+        *(CapteurTempoJoursRestants(coordinateur, c) for c in ("bleu", "blanc", "rouge")),
         CapteurSurplus(coordinateur),
         CapteurTemperatureMoyenne(coordinateur),
         CapteurFinInvite(coordinateur),
@@ -149,11 +154,92 @@ class CapteurTempo(EntiteChauffage, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Température extérieure lue et état de l'interrupteur « Ignorer Tempo »."""
+        """Température extérieure, « Ignorer Tempo », source et état de la source Tempo."""
+        infos = self.coordinateur.infos_tempo()
         return {
             "ignorer_tempo": self.coordinateur.config.reglages.ignorer_tempo,
             "temperature_exterieure": self.coordinateur.temperature_exterieure,
+            "source": infos["source"],
+            "etat_source": infos["etat"],
         }
+
+
+class CapteurTempoCouleur(EntiteChauffage, SensorEntity):
+    """Couleur Tempo du jour (de 6 h à 6 h) ou du lendemain : bleu, blanc ou rouge.
+
+    Avec la source « service en ligne », la couleur du lendemain est connue vers 11 h ;
+    avec la source « capteurs », seule la couleur du jour est connue (lendemain : inconnu).
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["bleu", "blanc", "rouge"]
+
+    def __init__(self, coordinateur: Coordinateur, demain: bool) -> None:
+        """Prépare l'entité (aujourd'hui ou demain)."""
+        cle = "tempo_couleur_demain" if demain else "tempo_couleur_aujourdhui"
+        super().__init__(coordinateur, cle)
+        self._attr_translation_key = cle
+        self._demain = demain
+
+    @property
+    def native_value(self) -> str | None:
+        """Couleur, ou None si inconnue."""
+        infos = self.coordinateur.infos_tempo()
+        return infos["couleur_demain"] if self._demain else infos["couleur"]
+
+    @property
+    def icon(self) -> str:
+        """Pastille de couleur."""
+        return {"bleu": "mdi:circle-slice-8", "blanc": "mdi:circle-outline", "rouge": "mdi:alert-circle"}.get(
+            self.native_value or "", "mdi:help-circle-outline")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Source, état de la source et dernière lecture réussie."""
+        infos = self.coordinateur.infos_tempo()
+        return {"source": infos["source"], "etat_source": infos["etat"], "derniere_lecture": infos["lu"]}
+
+
+class CapteurTempoPrix(EntiteChauffage, SensorEntity):
+    """Prix du kWh en ce moment, selon la couleur et la période (HC/HP)."""
+
+    _attr_translation_key = "tempo_prix_kwh"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "EUR/kWh"
+    _attr_suggested_display_precision = 4
+    _attr_icon = "mdi:cash"
+
+    def __init__(self, coordinateur: Coordinateur) -> None:
+        """Prépare l'entité."""
+        super().__init__(coordinateur, "tempo_prix_kwh")
+
+    @property
+    def native_value(self) -> float | None:
+        """Prix du kWh (capteur de prix, tarifs du service ou grille saisie)."""
+        return self.coordinateur.infos_tempo()["prix_kwh"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Grille des tarifs lue sur le service en ligne (vide avec la source capteurs)."""
+        return {"tarifs": self.coordinateur.infos_tempo()["tarifs"]}
+
+
+class CapteurTempoJoursRestants(EntiteChauffage, SensorEntity):
+    """Jours restants d'une couleur dans la saison Tempo (source « service en ligne »)."""
+
+    _attr_native_unit_of_measurement = "j"
+    _attr_icon = "mdi:calendar-range"
+
+    def __init__(self, coordinateur: Coordinateur, couleur: str) -> None:
+        """Prépare l'entité pour une couleur."""
+        super().__init__(coordinateur, f"tempo_jours_{couleur}")
+        self._attr_translation_key = f"tempo_jours_{couleur}"
+        self._couleur = couleur
+
+    @property
+    def native_value(self) -> int | None:
+        """Nombre de jours restants, ou None si inconnu."""
+        return self.coordinateur.infos_tempo()["restants"].get(self._couleur)
 
 
 class _CapteurDeChauffage(EntiteChauffage, SensorEntity):

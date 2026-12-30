@@ -27,7 +27,9 @@ chaleur, thermostat connecté), ou par un relais (Shelly, Sonoff, NodOn…) ou u
 fil pilote, associé à une sonde de température grâce au thermostat générique de
 Home Assistant.
 
-Fonctionne 100 % en local, sans abonnement ni service en ligne. Interface en français.
+Fonctionne en local, sans abonnement. Seule exception, au choix : la couleur Tempo peut être lue
+sur un service en ligne gratuit (api-couleur-tempo.fr), avec une mémoire qui couvre les coupures d'Internet.
+Interface en français.
 
 ## Captures
 
@@ -48,7 +50,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.19.2** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.20.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -65,7 +67,7 @@ elle s'active dans le panneau dès que la source correspondante existe.
 
 | Fonction | Source à installer | Type |
 | --- | --- | --- |
-| Tempo (couleur du jour, heures creuses) | Intégration **RTE Tempo** (Marketplace), ou tout capteur donnant la couleur et un capteur binaire « heures creuses » | Marketplace |
+| Tempo (couleur du jour, heures creuses) | **Rien à installer** : source « service en ligne intégré » (onglet Général). Sinon l'intégration **RTE Tempo** (Marketplace) ou tout capteur donnant la couleur et un capteur binaire « heures creuses » | Intégré / Marketplace |
 | Saison | Intégration **Saison** (Season) | Intégrée |
 | Température extérieure | Tout capteur de température : station météo, sonde, intégration météo | Intégrée ou matériel |
 | Présence par distance | **Personnes** + **Proximité** (Proximity) ; position fournie par l'appli **Home Assistant Companion** | Intégrée |
@@ -431,6 +433,23 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_intelligent/exporter` (administrateur).
+
+## Tempo intégré (version 0.20.0)
+
+* Nouvelle source Tempo au choix dans l'onglet Général : « capteurs Home Assistant » (comme
+  avant) ou « service en ligne intégré » (api-couleur-tempo.fr, données RTE, sans clé). Adresse,
+  heures creuses (22 h - 6 h), heure de publication du lendemain (11 h), fréquence de relecture
+  et de nouvel essai, tarifs automatiques : tout est réglable.
+* Mémoire des couleurs : la couleur du lendemain est lue la veille, donc une coupure d'Internet
+  ou du service ne change rien tant que la couleur du jour est connue ; elle est gardée au
+  redémarrage.
+* Nouveaux capteurs, pour se passer de l'intégration RTE Tempo : couleur aujourd'hui, couleur
+  demain, heures creuses, prix du kWh, jours bleus / blancs / rouges restants, et « Tempo source
+  en défaut » (problème) pour une notification.
+* Chauffage de secours : chaque chauffage a son réglage « Si Tempo est indisponible »
+  (réglage général, chauffer, ne pas chauffer).
+* Carte : avertissement quand Tempo ne répond pas (couleur en mémoire ou secours appliqué),
+  avec la mention « ce n'est pas une panne de l'intégration » ; couleur du lendemain en info-bulle.
 
 ## Présentation et captures (version 0.19.2)
 

@@ -112,6 +112,11 @@ from .logique.quota import (
     eligible_cascade,
     rattrapage_hc,
 )
+from .logique.tempo import (
+    ETAT_OK, ETAT_PANNE, SOURCE_API, CacheTempo, heures_creuses as tempo_heures_creuses,
+    lire_heure, message_alerte,
+)
+from .source_tempo import async_lire_service
 from .logique.planning import debut_plage_suivante, prochaine_consigne, valider_planning
 
 _LOGGER = logging.getLogger(__name__)
@@ -159,6 +164,8 @@ class Coordinateur:
         self.mesures_personnes: list[MesurePersonne] = []
         self.presence: bool | None = None
         self.tempo: tuple[str | None, bool | None] = (None, None)  # (couleur, heures creuses)
+        self.cache_tempo = CacheTempo()  # 0.20.0 : source Tempo intégrée (service en ligne)
+        self._lecture_tempo: asyncio.Task | None = None
         self.temperature_exterieure: float | None = None
         self._desabonnement_sources: Callable[[], None] | None = None
         self._desabonnement_interrupteurs: Callable[[], None] | None = None
@@ -230,6 +237,7 @@ class Coordinateur:
         self.suivi_solaire = SuiviSolaire.depuis_dict(etat.get("solaire"))
         self.origine = OrigineElectricite.depuis_dict(etat.get("origine"))
         self._hc_debut = dt_util.parse_datetime(etat["hc_debut"]) if etat.get("hc_debut") else None
+        self.cache_tempo = CacheTempo.depuis_dict(etat.get("tempo"))
         self.creneaux = {
             e: (d, f) for e, (a, b) in (etat.get("creneaux") or {}).items()
             if (d := dt_util.parse_datetime(a)) and (f := dt_util.parse_datetime(b))
@@ -264,6 +272,7 @@ class Coordinateur:
             "solaire": self.suivi_solaire.vers_dict(),
             "origine": self.origine.vers_dict(),
             "hc_debut": self._hc_debut.isoformat() if self._hc_debut else None,
+            "tempo": self.cache_tempo.vers_dict(),
             "creneaux": {e: [d.isoformat(), f.isoformat()] for e, (d, f) in self.creneaux.items()},
             "prevision": self.suivi_prevision.vers_dict(),
             "prevision_courte": self.suivi_courte.vers_dict(),
@@ -676,9 +685,18 @@ class Coordinateur:
             compteur.restant_s(relais.quotidien),
         )
 
-    def prix_kwh_actuel(self) -> float | None:
-        """Prix du kWh en ce moment : capteur de prix, grille Tempo saisie ou prix de base."""
+    def prix_electricite(self):
+        """Réglages de prix, avec les tarifs Tempo du service en ligne s'ils sont choisis (0.20.0)."""
         prix = self.config.electricite
+        t = self.config.reglages.tempo
+        if t.source == SOURCE_API and t.prix_auto and self.cache_tempo.tarifs:
+            tarifs = {c: {**p, **self.cache_tempo.tarifs.get(c, {})} for c, p in prix.tarifs.items()}
+            return replace(prix, tarifs=tarifs)
+        return prix
+
+    def prix_kwh_actuel(self) -> float | None:
+        """Prix du kWh en ce moment : capteur de prix, grille Tempo (saisie ou du service) ou prix de base."""
+        prix = self.prix_electricite()
         capteur = self.hass.states.get(prix.entite_prix) if prix.entite_prix else None
         return prix_kwh(prix, self.tempo[0], self.tempo[1], capteur.state if capteur else None)
 
@@ -695,7 +713,7 @@ class Coordinateur:
         """Prix supposé de l'énergie en batterie tant qu'aucune charge n'a été suivie :
         les heures creuses de la couleur du jour (la batterie se recharge la nuit)."""
         couleur = self.tempo[0] if self.tempo else None
-        hc = self.config.electricite.tarifs.get(couleur, {}).get("hc") if couleur else None
+        hc = self.prix_electricite().tarifs.get(couleur, {}).get("hc") if couleur else None
         return hc or prix
 
     def _mettre_a_jour_origine(self, maintenant: datetime) -> None:
@@ -922,6 +940,8 @@ class Coordinateur:
     @callback
     def async_arreter(self) -> None:
         """Annule tous les abonnements et le recalcul différé (déchargement)."""
+        if self._lecture_tempo is not None and not self._lecture_tempo.done():
+            self._lecture_tempo.cancel()  # 0.20.0 : lecture du service Tempo en cours
         if self._recalcul_differe is not None:
             self._recalcul_differe()
             self._recalcul_differe = None
@@ -1342,6 +1362,7 @@ class Coordinateur:
                 self.vacances = None  # mode manuel prioritaire
             self._effectif = etat_modes.effectif
             saison = self.saison()
+            self._lancer_lecture_tempo()
             self.tempo = self._lire_tempo()
             self.temperature_exterieure = self._lire_nombre(reglages.entite_temp_ext)
 
@@ -1611,6 +1632,14 @@ class Coordinateur:
         le dernier passage à 22 h (heures creuses Tempo 22 h - 6 h).
         """
         r = self.config.reglages
+        if r.tempo.source == SOURCE_API:
+            # 0.20.0 : heures creuses connues par l'horloge (22 h - 6 h par défaut)
+            maintenant = dt_util.now()
+            if not tempo_heures_creuses(r.tempo, maintenant.replace(tzinfo=None)):
+                return None
+            debut = maintenant.replace(hour=lire_heure(r.tempo.hc_debut).hour,
+                                       minute=lire_heure(r.tempo.hc_debut).minute, second=0, microsecond=0)
+            return debut if debut <= maintenant else debut - timedelta(days=1)
         hc_etat = self.hass.states.get(r.entite_tempo_hc) if r.entite_tempo_hc else None
         if hc_etat is None or hc_etat.state not in ("on", "off"):
             return self._hc_debut  # capteur indisponible (démarrage) : on garde ce qu'on sait
@@ -1636,9 +1665,66 @@ class Coordinateur:
             self._store_etat.async_delay_save(self._donnees_etat, 5)
         return debut
 
-    def _lire_tempo(self) -> tuple[str | None, bool | None]:
-        """(couleur normalisée, heures creuses) lus sur les capteurs Tempo configurés."""
+    # ----- Tempo (0.20.0 : source au choix) -------------------------------------------
+
+    @callback
+    def _lancer_lecture_tempo(self) -> None:
+        """Source « service en ligne » : lance une lecture en tâche de fond si le cache le demande."""
+        reglages = self.config.reglages.tempo
+        if reglages.source != SOURCE_API or (self._lecture_tempo and not self._lecture_tempo.done()):
+            return
+        maintenant = dt_util.now()
+        if not self.cache_tempo.a_relire(reglages, maintenant.replace(tzinfo=None)):
+            return
+
+        async def _lire() -> None:
+            change = await async_lire_service(
+                self.hass, reglages, self.cache_tempo, dt_util.now().replace(tzinfo=None))
+            self._store_etat.async_delay_save(self._donnees_etat, 5)
+            if change:
+                self._journaliser(None, "Tempo : nouvelle couleur reçue du service en ligne")
+            self._recalculer_bientot(DELAI_REACTION_SOURCE_S)
+
+        self._lecture_tempo = self.hass.async_create_background_task(_lire(), "chauffage_intelligent_tempo")
+
+    def etat_tempo(self) -> str:
+        """ok, degrade (couleur gardée en mémoire) ou panne (couleur inconnue)."""
+        reglages = self.config.reglages.tempo
+        if reglages.source == SOURCE_API:
+            return self.cache_tempo.etat(reglages, dt_util.now().replace(tzinfo=None))
+        couleur, creuses = self._lire_tempo()
+        return ETAT_OK if couleur is not None and creuses is not None else ETAT_PANNE
+
+    def infos_tempo(self) -> dict[str, Any]:
+        """Tout ce qu'on sait de Tempo, pour la carte, le panneau et les capteurs."""
         r = self.config.reglages
+        local = dt_util.now().replace(tzinfo=None)
+        couleur, creuses = self.tempo
+        etat = self.etat_tempo()
+        api = r.tempo.source == SOURCE_API
+        cache = self.cache_tempo
+        capteur = "" if api else (r.entite_tempo_couleur or "")
+        return {
+            "source": r.tempo.source,
+            "etat": etat,
+            "couleur": couleur,
+            "heures_creuses": creuses,
+            "couleur_demain": cache.couleur_demain(r.tempo, local) if api else None,
+            "prix_kwh": self.prix_kwh_actuel(),
+            "restants": dict(cache.restants) if api else {},
+            "tarifs": {c: dict(p) for c, p in cache.tarifs.items()} if api else {},
+            "lu": cache.lu_jours.isoformat() if api and cache.lu_jours else None,
+            "erreur": cache.erreur if api else "",
+            "echec_depuis": cache.echec_depuis.isoformat() if api and cache.echec_depuis else None,
+            "alerte": "" if r.ignorer_tempo else message_alerte(r.tempo.source, etat, cache if api else None, capteur),
+        }
+
+    def _lire_tempo(self) -> tuple[str | None, bool | None]:
+        """(couleur normalisée, heures creuses) : service en ligne (cache) ou capteurs Tempo."""
+        r = self.config.reglages
+        if r.tempo.source == SOURCE_API:
+            local = dt_util.now().replace(tzinfo=None)
+            return self.cache_tempo.couleur(r.tempo, local), tempo_heures_creuses(r.tempo, local)
         couleur_etat = self.hass.states.get(r.entite_tempo_couleur) if r.entite_tempo_couleur else None
         hc_etat = self.hass.states.get(r.entite_tempo_hc) if r.entite_tempo_hc else None
         couleur = normaliser_couleur(couleur_etat.state) if couleur_etat else None

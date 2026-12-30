@@ -61,6 +61,34 @@
       },
       "precision_prevision": {
         "name": "Solar forecast accuracy"
+      },
+      "tempo_couleur_aujourdhui": {
+        "name": "Tempo colour today",
+        "state": {
+          "bleu": "Blue",
+          "blanc": "White",
+          "rouge": "Red"
+        }
+      },
+      "tempo_couleur_demain": {
+        "name": "Tempo colour tomorrow",
+        "state": {
+          "bleu": "Blue",
+          "blanc": "White",
+          "rouge": "Red"
+        }
+      },
+      "tempo_prix_kwh": {
+        "name": "Tempo kWh price"
+      },
+      "tempo_jours_bleu": {
+        "name": "Tempo blue days left"
+      },
+      "tempo_jours_blanc": {
+        "name": "Tempo white days left"
+      },
+      "tempo_jours_rouge": {
+        "name": "Tempo red days left"
       }
     },
     "switch": {
@@ -74,6 +102,12 @@
     "binary_sensor": {
       "presence_globale": {
         "name": "Home presence"
+      },
+      "tempo_heures_creuses": {
+        "name": "Tempo off-peak hours"
+      },
+      "tempo_probleme": {
+        "name": "Tempo source problem"
       }
     }
   },

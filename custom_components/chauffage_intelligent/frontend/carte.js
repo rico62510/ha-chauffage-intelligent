@@ -33,7 +33,7 @@
  * Configuration visuelle : éditeur « chauffage-intelligent-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.19.2";
+const VERSION_CARTE = "0.20.0";
 const DOMAINE = "chauffage_intelligent";
 
 const LIBELLES_EFFECTIFS = { arret: "Arrêt", absent: "Absent", present: "Présent" };
@@ -503,9 +503,14 @@ class ChauffageIntelligentCarte extends HTMLElement {
     const pastilles = [];
     const tempo = d.tempo || {};
     if (montre("tempo") && tempo.couleur) {
-      pastilles.push(`<span class="pastille"><span class="point" style="background:${COULEURS_TEMPO[tempo.couleur] || "#999"}"></span>Tempo ${echapper(LIBELLES_TEMPO[tempo.couleur] || tempo.couleur)}${
+      // 0.20.0 : couleur du lendemain en info-bulle ; pastille orangée si la couleur vient de la mémoire
+      const demain = tempo.couleur_demain ? `Demain : ${LIBELLES_TEMPO[tempo.couleur_demain] || tempo.couleur_demain}` : "";
+      pastilles.push(`<span class="pastille ${tempo.etat === "degrade" ? "alerte" : ""}" title="${echapper(demain)}"><span class="point" style="background:${COULEURS_TEMPO[tempo.couleur] || "#999"}"></span>Tempo ${echapper(LIBELLES_TEMPO[tempo.couleur] || tempo.couleur)}${
         tempo.heures_creuses === null || tempo.heures_creuses === undefined ? "" : tempo.heures_creuses ? " · HC" : " · HP"}</span>`);
     }
+    // 0.20.0 : avertissement si Tempo ne répond pas, pour ne pas chercher une panne de l'intégration
+    const alerteTempo = tempo.alerte
+      ? `<div class="alerte-tempo ${tempo.etat === "panne" ? "panne" : ""}" role="status">⚠ ${echapper(tempo.alerte)}</div>` : "";
     if (montre("saison") && d.saison) pastilles.push(`<span class="pastille">${echapper(LIBELLES_SAISONS[d.saison] || d.saison)}</span>`);
     if (montre("presence") && d.personnes_suivies) {
       // « Présent » = dans le rayon de présence : on précise qui est à la maison et à quelle
@@ -550,6 +555,7 @@ class ChauffageIntelligentCarte extends HTMLElement {
             <span class="pastille etat"><span class="point" style="background:${chauffent ? "#FF8A3D" : "#7D8695"}"></span>${echapper(etatTexte)}</span>
           </div>
           ${montre("resume") ? `<p class="resume">${chauffent} chauffage${chauffent > 1 ? "s" : ""} sur ${total} chauffe${chauffent > 1 ? "nt" : ""}</p>` : ""}
+          ${alerteTempo}
           ${pastilles.length ? `<div class="pastilles">${pastilles.join("")}</div>` : ""}
         </div>
         ${montre("moyenne") || montre("exterieur") ? `<div class="thermo">
@@ -919,6 +925,8 @@ const STYLE_CARTE = `
 .point { width:9px; height:9px; border-radius:50%; flex:none; display:inline-block; }
 .ressort { flex:1 1 auto; }
 .pastille { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; padding:5px 10px; border-radius:999px; background:rgba(127,127,127,.16); white-space:nowrap; }
+.alerte-tempo { margin:8px 0 4px; padding:8px 12px; border-radius:10px; font-size:12px; line-height:1.4; background:rgba(232,131,58,.16); color:#F5B27A; border:1px solid rgba(232,131,58,.35); }
+.alerte-tempo.panne { background:rgba(255,95,95,.14); color:#FF9F9F; border-color:rgba(255,95,95,.35); }
 .pastille.solaire { color:#F5C46B; } .pastille.alerte { color:#FF8F8F; } .pastille.invite { color:var(--primary-color); }
 .entete { border-radius:18px; overflow:hidden; border:1px solid rgba(127,127,127,.25); }
 .entete.degrade { color:#E8EAED; } .entete.degrade .petit, .entete.degrade .resume { color:#C9D1DC; }

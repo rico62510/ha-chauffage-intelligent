@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.19.2";
+const VERSION_PANNEAU = "0.20.0";
 /** Sous-onglets de l'onglet Énergie : [identifiant, libellé]. */
 // Sous-onglets de l'onglet Surplus solaire (0.16.5)
 const SOUS_ONGLETS_SOLAIRE = [
@@ -215,6 +215,9 @@ function completerConfiguration(config) {
   r.entite_tempo_hc ??= "binary_sensor.rte_tempo_heures_creuses";
   r.ignorer_tempo ??= false;
   r.tempo_indisponible_vrai ??= true;
+  // 0.20.0 : source Tempo (capteurs Home Assistant ou service en ligne intégré)
+  r.tempo = { source: "capteurs", url: "https://www.api-couleur-tempo.fr/api", hc_debut: "22:00", hc_fin: "06:00",
+    heure_publication: "11:00", intervalle_min: 60, reessai_min: 15, prix_auto: true, ...(r.tempo || {}) };
   r.entite_temp_ext ??= "sensor.temperature_exterieure";
   r.temp_ext_hysteresis ??= 0.5;
   r.temp_ext_delai_min ??= 10;
@@ -292,6 +295,7 @@ function completerConfiguration(config) {
 /** Complète un chauffage avec les réglages du lot 2 absents (anciennes configurations). */
 function completerChauffage(ch) {
   ch.tempo_actif ??= false;
+  if (ch.tempo_secours === undefined) ch.tempo_secours = null; // 0.20.0 : null = réglage général
   ch.tempo_grille ??= {};
   for (const [couleur] of COULEURS_TEMPO) {
     ch.tempo_grille[couleur] ??= {};
@@ -1158,6 +1162,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         else if (["duree_demarrage", "duree_arret", "marche_min", "arret_min", "preavance_min"].includes(cle)) ch[cle] = Math.max(0, nombre(valeur) ?? 0);
         else if (cle === "nom") ch.nom = valeur.trim() || null;
         else if (cle === "modele_id") ch.modele_id = valeur || null;
+        else if (cle === "tempo_secours") ch.tempo_secours = valeur === "oui" ? true : valeur === "non" ? false : null;
         else ch[cle] = valeur;
         break;
       }
@@ -1434,6 +1439,16 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         }
         break;
       }
+      case "reglage-tempo": {
+        // 0.20.0 : réglages de la source Tempo
+        const t = c.reglages.tempo;
+        const cle = champ.dataset.cle;
+        if (cle === "prix_auto") t.prix_auto = valeur;
+        else if (["intervalle_min", "reessai_min"].includes(cle)) { if (nombre(valeur) > 0) t[cle] = Math.round(nombre(valeur)); }
+        else if (cle === "url") t.url = valeur.trim() || "https://www.api-couleur-tempo.fr/api";
+        else if (valeur) t[cle] = valeur;
+        break;
+      }
       case "reglage": {
         const cle = champ.dataset.cle;
         if (["reimposer_arret", "ignorer_tempo", "tempo_indisponible_vrai", "temp_ext_indisponible_vrai"].includes(cle)) c.reglages[cle] = valeur;
@@ -1707,13 +1722,35 @@ class ChauffageIntelligentPanneau extends HTMLElement {
           Les délais (absence, cycles, ouvertures, cascade) restent en temps réel. Laisser « Aucune » en production.
           ${this._etat?.horloge ? `Heure des plannings en ce moment : <strong>${esc(new Date(this._etat.horloge).toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" }))}</strong>.` : ""}</p>
         <h2>Tempo</h2>
+        <label class="champ"><span>Source</span><select data-champ="reglage-tempo" data-cle="source">
+          <option value="capteurs" ${r.tempo.source === "capteurs" ? "selected" : ""}>Capteurs Home Assistant (intégration RTE Tempo ou autre)</option>
+          <option value="api" ${r.tempo.source === "api" ? "selected" : ""}>Service en ligne intégré (api-couleur-tempo.fr, sans autre intégration)</option>
+        </select></label>
+        ${r.tempo.source === "api" ? `
+        <label class="champ"><span>Adresse du service</span><input type="url" value="${esc(r.tempo.url)}" data-champ="reglage-tempo" data-cle="url" style="min-width:320px"></label>
+        <div class="ligne-champs">
+          <label class="champ"><span>Heures creuses de</span><input type="time" value="${esc(r.tempo.hc_debut)}" data-champ="reglage-tempo" data-cle="hc_debut"></label>
+          <label class="champ"><span>à</span><input type="time" value="${esc(r.tempo.hc_fin)}" data-champ="reglage-tempo" data-cle="hc_fin"></label>
+          <label class="champ"><span>Couleur du lendemain attendue à</span><input type="time" value="${esc(r.tempo.heure_publication)}" data-champ="reglage-tempo" data-cle="heure_publication"></label>
+        </div>
+        <div class="ligne-champs">
+          <label class="champ"><span>Relecture toutes les</span><input type="number" min="15" step="5" value="${r.tempo.intervalle_min}" data-champ="reglage-tempo" data-cle="intervalle_min"> min</label>
+          <label class="champ"><span>Après une erreur, nouvel essai toutes les</span><input type="number" min="1" step="1" value="${r.tempo.reessai_min}" data-champ="reglage-tempo" data-cle="reessai_min"> min</label>
+        </div>
+        <label class="champ"><input type="checkbox" ${r.tempo.prix_auto ? "checked" : ""} data-champ="reglage-tempo" data-cle="prix_auto">
+          <span>Prendre les tarifs Tempo du service (sinon la grille saisie dans Énergie)</span></label>
+        <p class="aide">Le jour Tempo va de la fin des heures creuses (6 h) au lendemain même heure. Les couleurs sont gardées en mémoire :
+          une coupure d'Internet ne change rien tant que la couleur du jour est connue (elle l'est dès la veille vers 11 h).
+          L'intégration crée ses propres capteurs Tempo (couleur du jour et du lendemain, heures creuses, prix du kWh, jours restants,
+          source en défaut) : l'intégration RTE Tempo n'est plus nécessaire.</p>` : `
         ${this._selectEntite("entite_tempo_couleur", "Couleur du jour", (e) => e.startsWith("sensor."))}
-        ${this._selectEntite("entite_tempo_hc", "Heures creuses (on = HC)", (e) => e.startsWith("binary_sensor.") || e.startsWith("input_boolean."))}
+        ${this._selectEntite("entite_tempo_hc", "Heures creuses (on = HC)", (e) => e.startsWith("binary_sensor.") || e.startsWith("input_boolean."))}`}
         <p class="aide">Lu en ce moment : <strong>${esc(this._texteTempo())}</strong>. La grille de chaque chauffage se règle dans l'onglet Chauffages.</p>
+        ${this._etat?.tempo?.alerte ? `<p class="aide"><strong class="avertissement">${esc(this._etat.tempo.alerte)}</strong></p>` : ""}
         <label class="champ"><input type="checkbox" ${r.ignorer_tempo ? "checked" : ""} data-champ="reglage" data-cle="ignorer_tempo">
           <span>Ignorer Tempo (toutes les grilles sont considérées comme vraies)</span></label>
         <label class="champ"><input type="checkbox" ${r.tempo_indisponible_vrai ? "checked" : ""} data-champ="reglage" data-cle="tempo_indisponible_vrai">
-          <span>Si Tempo est indisponible : laisser chauffer</span></label>
+          <span>Si Tempo est indisponible : laisser chauffer (réglage par défaut ; chaque chauffage peut avoir le sien dans l'onglet Chauffages)</span></label>
         <h2>Température extérieure</h2>
         ${this._selectEntite("entite_temp_ext", "Capteur", (e) => e.startsWith("sensor.") && this._hass.states[e].attributes.device_class === "temperature")}
         <p class="aide">Lu en ce moment : <strong>${this._etat?.temperature_exterieure ?? "—"} °C</strong>.</p>
@@ -1807,7 +1844,10 @@ class ChauffageIntelligentPanneau extends HTMLElement {
   _texteTempo() {
     const t = this._etat?.tempo;
     if (!t || !t.couleur || t.heures_creuses == null) return "indisponible";
-    return `${t.couleur} ${t.heures_creuses ? "heures creuses" : "heures pleines"}`;
+    const demain = t.couleur_demain ? ` · demain ${t.couleur_demain}` : "";
+    const lu = t.lu ? ` · lu le ${new Date(t.lu).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
+    const memoire = t.etat === "degrade" ? " (couleur en mémoire, service injoignable)" : "";
+    return `${t.couleur} ${t.heures_creuses ? "heures creuses" : "heures pleines"}${demain}${lu}${memoire}`;
   }
 
   // Onglet Présence et modes -------------------------------------------------------------
@@ -2833,6 +2873,11 @@ class ChauffageIntelligentPanneau extends HTMLElement {
           <div class="cond" data-rubrique="tempo">
             <label class="champ titre-cond"><input type="checkbox" ${ch.tempo_actif ? "checked" : ""} data-champ="chauffage" data-cle="tempo_actif"><span>Tempo</span></label>
             <div class="grille-tempo"><span></span><span class="cap">Creuses</span><span class="cap">Pleines</span>${grille}</div>
+            <label class="champ"><span>Si Tempo est indisponible</span><select data-champ="chauffage" data-cle="tempo_secours" ${ch.tempo_actif ? "" : "disabled"}>
+              <option value="" ${ch.tempo_secours == null ? "selected" : ""}>Réglage général (${this._config.reglages.tempo_indisponible_vrai ? "chauffer" : "ne pas chauffer"})</option>
+              <option value="oui" ${ch.tempo_secours === true ? "selected" : ""}>Chauffer (chauffage de secours)</option>
+              <option value="non" ${ch.tempo_secours === false ? "selected" : ""}>Ne pas chauffer</option>
+            </select></label>
           </div>
           <div class="cond" data-rubrique="exterieur">
             <span class="titre-cond">Température extérieure (par saison)</span>
@@ -3670,6 +3715,7 @@ input[type=number] { width:84px; }
 select { max-width:100%; text-overflow:ellipsis; } .ligne > select { flex:1 1 200px; min-width:0; }
 .carte, .carte-interne { min-width:0; overflow-wrap:anywhere; } .aide ul { margin:6px 0; padding-left:20px; } .aide p { margin:4px 0; } input[type=checkbox] { min-height:auto; width:18px; height:18px; accent-color:var(--accent); }
 .champ { display:flex; align-items:center; gap:8px; margin:6px 0; } .champ.col { flex-direction:column; align-items:stretch; } .champ.grand { flex:1 1 240px; } .champ.grand input { width:100%; font-size:18px; font-weight:600; }
+.ligne-champs { display:flex; flex-wrap:wrap; gap:4px 18px; }
 .champ > span { color:var(--doux); font-size:14px; } .liste-champs .champ span { min-width:90px; }
 .manques { margin:8px 0 12px; padding:8px 12px; border-left:3px solid var(--accent); } .manques ul { margin:4px 0 0; padding-left:20px; font-size:13px; }
 .bloc-quotidien { border-top:1px solid var(--bord, #ddd); padding-top:8px; margin-top:8px; } .bloc-quotidien h4 { margin:4px 0; }

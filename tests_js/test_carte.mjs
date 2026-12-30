@@ -243,6 +243,23 @@ verifier(carte.shadowRoot.textContent.includes("ne permet pas de voir les coûts
   "lecture : vue Coûts refusée sans appel au serveur");
 delete donnees.droits;
 
+// 0.20.0 : Tempo indisponible → avertissement clair dans l'en-tête, couleur en mémoire signalée
+carte.setConfig({ titre: "Maison" });
+donnees.tempo = { couleur: null, heures_creuses: false, etat: "panne",
+  alerte: "Tempo indisponible : le service Tempo en ligne ne répond pas. Les chauffages suivent leur réglage « si Tempo est indisponible » ; ce n'est pas une panne de l'intégration." };
+await carte._lire();
+await attendre();
+const alerte = carte.shadowRoot.querySelector(".alerte-tempo");
+verifier(alerte && alerte.classList.contains("panne") && alerte.textContent.includes("pas une panne de l'intégration"), "Tempo : avertissement de panne");
+donnees.tempo = { couleur: "rouge", heures_creuses: false, couleur_demain: "bleu", etat: "degrade", alerte: "Tempo : le service ne répond pas. La couleur du jour, gardée en mémoire, reste utilisée." };
+await carte._lire();
+await attendre();
+verifier(carte.shadowRoot.querySelector(".alerte-tempo:not(.panne)") && carte.shadowRoot.querySelector('.pastille.alerte[title="Demain : Bleu"]'), "Tempo : couleur en mémoire et lendemain");
+donnees.tempo = { couleur: "rouge", heures_creuses: false, etat: "ok", alerte: "" };
+await carte._lire();
+await attendre();
+verifier(!carte.shadowRoot.querySelector(".alerte-tempo"), "Tempo : pas d'avertissement quand tout va bien");
+
 carte.remove();
 editeur.remove();
 verifier(erreurs.length === 0, "aucune erreur JavaScript");

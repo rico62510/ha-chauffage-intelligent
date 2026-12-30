@@ -29,6 +29,7 @@ from .vacances import ReglagesVacances
 from .prevision_courte import ReglagesPrevisionCourte
 from .bilan import ReglagesBilan
 from .droits import ReglagesDroits
+from .tempo import ReglagesTempo
 from .quota import ReglagesDureeQuotidienne
 
 # Index des jours : identique à ``datetime.weekday()`` (0 = lundi).
@@ -461,6 +462,9 @@ class Chauffage:
     # Lot 2 : condition Tempo (grille couleur x heures creuses / pleines)
     tempo_actif: bool = False
     tempo_grille: dict[str, dict[str, bool]] = field(default_factory=grille_tempo_defaut)
+    # 0.20.0 : chauffe permise si Tempo est indisponible (panne d'Internet, du service ou
+    # du capteur) ; None = réglage général « Tempo indisponible » de l'onglet Général
+    tempo_secours: bool | None = None
     # Lot 2 : condition de température extérieure, par saison :
     # {"winter": {"critere": "inferieur", "seuil": 15, "seuil2": None}, ...}
     temp_ext: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -496,6 +500,7 @@ class Chauffage:
             "consigne_invite": self.consigne_invite,
             "tempo_actif": self.tempo_actif,
             "tempo_grille": {c: dict(p) for c, p in self.tempo_grille.items()},
+            "tempo_secours": self.tempo_secours,
             "temp_ext": {s: dict(c) for s, c in self.temp_ext.items()},
             "duree_demarrage": self.duree_demarrage,
             "duree_arret": self.duree_arret,
@@ -530,6 +535,7 @@ class Chauffage:
             consigne_invite=flottant("consigne_invite"),
             tempo_actif=bool(donnees.get("tempo_actif", False)),
             tempo_grille=_lire_grille(donnees.get("tempo_grille")),
+            tempo_secours=(None if donnees.get("tempo_secours") is None else bool(donnees.get("tempo_secours"))),
             temp_ext={
                 str(saison): {
                     "critere": str(c.get("critere", CRITERE_AUCUN)),
@@ -701,6 +707,7 @@ class Reglages:
     entite_tempo_hc: str = "binary_sensor.rte_tempo_heures_creuses"
     ignorer_tempo: bool = False  # interrupteur général : toutes les grilles vraies
     tempo_indisponible_vrai: bool = True  # capteur indisponible : condition vraie
+    tempo: ReglagesTempo = field(default_factory=ReglagesTempo)  # 0.20.0 : source Tempo
     # Lot 2 : température extérieure
     entite_temp_ext: str = "sensor.temperature_exterieure"
     temp_ext_hysteresis: float = 0.5
@@ -734,6 +741,7 @@ class Reglages:
             "entite_tempo_hc": self.entite_tempo_hc,
             "ignorer_tempo": self.ignorer_tempo,
             "tempo_indisponible_vrai": self.tempo_indisponible_vrai,
+            "tempo": self.tempo.vers_dict(),
             "entite_temp_ext": self.entite_temp_ext,
             "temp_ext_hysteresis": self.temp_ext_hysteresis,
             "temp_ext_delai_min": self.temp_ext_delai_min,
@@ -769,6 +777,7 @@ class Reglages:
             tempo_indisponible_vrai=bool(
                 donnees.get("tempo_indisponible_vrai", defaut.tempo_indisponible_vrai)
             ),
+            tempo=ReglagesTempo.depuis_dict(donnees.get("tempo")),
             entite_temp_ext=str(donnees.get("entite_temp_ext", defaut.entite_temp_ext)),
             temp_ext_hysteresis=float(donnees.get("temp_ext_hysteresis", defaut.temp_ext_hysteresis)),
             temp_ext_delai_min=float(donnees.get("temp_ext_delai_min", defaut.temp_ext_delai_min)),

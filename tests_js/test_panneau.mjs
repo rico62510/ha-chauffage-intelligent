@@ -218,6 +218,13 @@ change('[data-champ="chauffage"][data-cle="tempo_actif"]', true);
 change('[data-champ="tempo"][data-couleur="rouge"][data-periode="hp"]', false);
 ok(root.querySelector('[data-champ="tempo"][data-couleur="rouge"][data-periode="hp"]').closest(".bascule-tempo").textContent.includes("Coupé")
   && root.querySelector('[data-champ="tempo"][data-couleur="bleu"][data-periode="hp"]').closest(".bascule-tempo").classList.contains("actif"), "grille Tempo en boutons Actif / Coupé");
+// 0.20.0 : chauffage de secours si Tempo est indisponible
+ok(root.querySelector('[data-champ="chauffage"][data-cle="tempo_secours"] option[value=""]').textContent.includes("Réglage général"), "Tempo indisponible : réglage général par défaut");
+change('[data-champ="chauffage"][data-cle="tempo_secours"]', "oui");
+ok(el._chauffage().tempo_secours === true, "Tempo indisponible : chauffage de secours choisi");
+change('[data-champ="chauffage"][data-cle="tempo_secours"]', "");
+ok(el._chauffage().tempo_secours === null, "Tempo indisponible : retour au réglage général");
+change('[data-champ="chauffage"][data-cle="tempo_secours"]', "non");
 change('[data-champ="temp-ext"][data-saison="summer"][data-cle="critere"]', "superieur");
 change('[data-champ="temp-ext"][data-saison="summer"][data-cle="seuil"]', "26");
 change('[data-champ="chauffage"][data-cle="duree_demarrage"]', "15");
@@ -227,6 +234,15 @@ ok(root.textContent.includes("Personnes suivies"), "onglet présence");
 // Banc d'essai : l'heure simulée (une entité) doit être enregistrée telle quelle
 clic('[data-action="onglet"][data-valeur="general"]');
 change('[data-champ="reglage"][data-cle="entite_heure_simulee"]', "input_datetime.simu_heure_planning");
+// 0.20.0 : source Tempo intégrée (service en ligne)
+ok(root.querySelector('[data-champ="reglage"][data-cle="entite_tempo_couleur"]') && !root.querySelector('[data-champ="reglage-tempo"][data-cle="url"]'), "Tempo : capteurs par défaut");
+change('[data-champ="reglage-tempo"][data-cle="source"]', "api");
+ok(root.querySelector('[data-champ="reglage-tempo"][data-cle="url"]') && !root.querySelector('[data-champ="reglage"][data-cle="entite_tempo_couleur"]'), "Tempo : réglages du service en ligne");
+change('[data-champ="reglage-tempo"][data-cle="hc_debut"]', "21:30");
+change('[data-champ="reglage-tempo"][data-cle="reessai_min"]', "10");
+change('[data-champ="reglage-tempo"][data-cle="prix_auto"]', false);
+ok(el._config.reglages.tempo.hc_debut === "21:30" && el._config.reglages.tempo.reessai_min === 10 && el._config.reglages.tempo.prix_auto === false, "Tempo : réglages enregistrés");
+change('[data-champ="reglage-tempo"][data-cle="source"]', "capteurs");
 clic('[data-action="onglet"][data-valeur="presence"]');
 ok(root.querySelector('#nouvelle-personne optgroup[label="Capteurs de distance seuls"]'), "capteur de distance proposé comme personne");
 clic('[data-action="ajouter-personne"]');
