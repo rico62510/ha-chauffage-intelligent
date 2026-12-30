@@ -1,6 +1,11 @@
 {
   "domain": "chauffage_sur_mesure",
   "name": "Chauffage intelligent sur mesure",
+  "categories": [
+    "climate.thermostats_heating",
+    "energy.energy_prices",
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@rico62510"
   ],
