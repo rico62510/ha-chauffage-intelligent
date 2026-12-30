@@ -510,9 +510,16 @@ L'intégration s'appelle donc désormais **Chauffage intelligent sur mesure**, n
 Si vous utilisiez la version 0.21.0 ou antérieure :
 
 1. Faites une sauvegarde de Home Assistant.
-2. Installez la mise à jour depuis le Marketplace, puis redémarrez.
+2. Le Marketplace refuse cette mise à jour (« changed its domain… uninstall it and install it
+   again ») tant que l'ancienne intégration est configurée. Installez donc la nouvelle à côté :
+   copiez le dossier `custom_components/chauffage_sur_mesure` du dépôt (bouton *Code → Download
+   ZIP*) dans le dossier `custom_components` de Home Assistant (Samba, SSH, Studio Code Server…),
+   sans toucher à l'ancien, puis redémarrez.
 3. Paramètres → Appareils et services → **Ajouter une intégration** →
-   « Chauffage intelligent sur mesure ».
+   « Chauffage intelligent sur mesure ». La reprise se fait à ce moment-là.
+4. Dans le Marketplace, désinstallez l'ancienne « Chauffage intelligent » (possible maintenant
+   qu'elle n'est plus configurée), puis installez « Chauffage intelligent sur mesure » v0.22.0 :
+   les mises à jour suivantes arriveront de nouveau par le Marketplace.
 
 La reprise est automatique : l'ancienne intégration est arrêtée, ses réglages, son journal et
 ses historiques sont copiés, ses entités passent à la nouvelle **en gardant leurs identifiants**
@@ -525,7 +532,7 @@ Deux choses restent à faire à la main :
 - dans vos automatisations et scripts, remplacer les actions `chauffage_intelligent.…` par
   `chauffage_sur_mesure.…` (par exemple `chauffage_sur_mesure.definir_mode`) ;
 - supprimer l'ancien dossier `custom_components/chauffage_intelligent` s'il est encore présent
-  (il ne sert plus à rien).
+  après l'étape 4 (il ne sert plus à rien).
 
 L'ancienne carte (`custom:chauffage-intelligent-carte`) reste reconnue ; la nouvelle s'appelle
 `custom:chauffage-sur-mesure-carte`. Le panneau de la barre latérale est maintenant à
