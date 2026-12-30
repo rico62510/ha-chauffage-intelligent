@@ -50,6 +50,52 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 Version : **0.19.2** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
+## Prérequis
+
+**Obligatoire**
+
+- Home Assistant **2026.12** ou plus récent (Marketplace intégré).
+- Au moins un chauffage visible dans Home Assistant comme thermostat (entité `climate`) :
+  par l'intégration de l'appareil (poêle, pompe à chaleur, thermostat connecté), ou par un
+  relais ou un module fil pilote associé à une sonde de température grâce au
+  **thermostat générique** (intégré à Home Assistant).
+
+L'intégration n'installe aucune bibliothèque. Chaque fonction ci-dessous est facultative :
+elle s'active dans le panneau dès que la source correspondante existe.
+
+| Fonction | Source à installer | Type |
+| --- | --- | --- |
+| Tempo (couleur du jour, heures creuses) | Intégration **RTE Tempo** (Marketplace), ou tout capteur donnant la couleur et un capteur binaire « heures creuses » | Marketplace |
+| Saison | Intégration **Saison** (Season) | Intégrée |
+| Température extérieure | Tout capteur de température : station météo, sonde, intégration météo | Intégrée ou matériel |
+| Présence par distance | **Personnes** + **Proximité** (Proximity) ; position fournie par l'appli **Home Assistant Companion** | Intégrée |
+| Ouvertures | Capteurs de porte ou de fenêtre (Zigbee, Z-Wave…) | Matériel |
+| Surplus solaire, batterie, prix réel | Capteurs de puissance de l'installation : production, batterie, réseau (Victron, Enphase, Shelly EM…) | Selon l'installation |
+| Prévision solaire du jour et du lendemain | Intégration **Forecast.Solar** | Intégrée |
+| Prévision à 4 h (courbe au quart d'heure) | Intégration **Open-Meteo Solar Forecast** | Marketplace |
+| Chauffe-eau, cascade solaire | Un interrupteur ou un relais (Shelly, Sonoff, NodOn…) | Matériel |
+| Coût de l'électricité | Tarifs Tempo saisis dans le panneau, ou un capteur de prix | — |
+| Stocks de pellets ou de fuel | Un capteur d'état de l'appareil (en chauffe ou non), ou sa puissance | Selon l'appareil |
+
+## Installation
+
+Avec le Marketplace de Home Assistant (2026.11 ou plus récent) :
+
+1. Faire une sauvegarde de Home Assistant.
+2. Paramètres → Marketplace → **Ajouter depuis un lien** → `rico62510/ha-chauffage-intelligent`
+   (type : Intégration). Home Assistant demande de relier un compte GitHub la première fois.
+3. Installer « Chauffage intelligent », puis redémarrer Home Assistant.
+4. Paramètres → Appareils et services → Ajouter une intégration → « Chauffage intelligent ».
+5. Ouvrir le panneau « Chauffage » de la barre latérale pour tout régler
+   (ou importer une configuration avec le service
+   `chauffage_intelligent.importer_configuration`).
+
+Chaque nouvelle version publiée sur GitHub est ensuite proposée dans
+Paramètres → Mises à jour, avec ses notes.
+
+Installation manuelle : copier `custom_components/chauffage_intelligent` dans le
+dossier `config/custom_components/` de Home Assistant, puis redémarrer.
+
 ## Contenu du lot 1
 
 | Élément | Rôle |
@@ -793,24 +839,6 @@ bascule du cahier des charges (section « Migration depuis l'existant »).
 * **Cycles** : un poêle qui démarre n'est pas éteint avant la fin de son cycle,
   un poêle qui s'arrête n'est pas rallumé avant la fin de son cycle d'arrêt.
 
-## Installation
-
-Avec le Marketplace de Home Assistant (2026.11 ou plus récent) :
-
-1. Faire une sauvegarde de Home Assistant.
-2. Paramètres → Marketplace → **Ajouter depuis un lien** → `rico62510/ha-chauffage-intelligent`
-   (type : Intégration). Home Assistant demande de relier un compte GitHub la première fois.
-3. Installer « Chauffage intelligent », puis redémarrer Home Assistant.
-4. Paramètres → Appareils et services → Ajouter une intégration → « Chauffage intelligent ».
-5. Ouvrir le panneau « Chauffage » de la barre latérale pour tout régler
-   (ou importer une configuration avec le service
-   `chauffage_intelligent.importer_configuration`).
-
-Chaque nouvelle version publiée sur GitHub est ensuite proposée dans
-Paramètres → Mises à jour, avec ses notes.
-
-Installation manuelle : copier `custom_components/chauffage_intelligent` dans le
-dossier `config/custom_components/` de Home Assistant, puis redémarrer.
 
 ## Tests
 
