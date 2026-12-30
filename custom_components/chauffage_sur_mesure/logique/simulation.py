@@ -209,7 +209,7 @@ def simuler(
     #    au-dessus ou en dessous ne dit rien. Une pièce chauffée ce jour-là et en moyenne
     #    pas plus fraîche que sa consigne suit le décalage toutes ses heures de consigne ;
     #    sinon on applique la règle heure par heure (``ecart_interieur``).
-    releves: dict[tuple[str, str], list[tuple[float, float]]] = {}  # (unité, jour) -> [(t, consigne)]
+    releves: dict[tuple[str, str], list[tuple[float, float, str]]] = {}  # (unité, jour) -> [(t, consigne, heure)]
     for heure in heures:
         par_unite: dict[str, list[float]] = {}  # unité -> [consigne la plus haute, somme t, n]
         for e, v in heure["pieces"].items():
@@ -229,18 +229,19 @@ def simuler(
                 if not n:
                     continue
                 t = somme_t / n
-            releves.setdefault((u, heure["h"][:10]), []).append((t, consigne))
+            releves.setdefault((u, heure["h"][:10]), []).append((t, consigne, heure["h"]))
     delta_jour: dict[tuple[str, str], float] = {}
-    heures_touchees = 0
+    touchees: set[str] = set()
     for (u, jour), lignes in releves.items():
         chauffee = chaleur_jour.get((u, jour), 0.0) > 0.05
-        tenue = chauffee and sum(t - c for t, c in lignes) / len(lignes) >= -TOLERANCE
-        for t, c in lignes:
+        tenue = chauffee and sum(t - c for t, c, _h in lignes) / len(lignes) >= -TOLERANCE
+        for t, c, quand in lignes:
             dt = ecart if tenue else ecart_interieur(t, c, ecart)
             if dt == 0:
                 continue
             delta_jour[(u, jour)] = delta_jour.get((u, jour), 0.0) + h * poids[u] * dt
-            heures_touchees += 1
+            touchees.add(quand)
+    heures_touchees = len(touchees)
     # 3. Traduction en énergie achetée et en euros, par pièce
     total = {"chaleur_kwh": 0.0, "achat_elec_kwh": 0.0, "eur_elec": 0.0, "stocks": {}, "eur": 0.0}
     par_unite_res: dict[str, dict[str, Any]] = {}
