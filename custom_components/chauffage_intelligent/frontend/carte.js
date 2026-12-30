@@ -33,7 +33,7 @@
  * Configuration visuelle : éditeur « chauffage-intelligent-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.20.0";
+const VERSION_CARTE = "0.20.1";
 const DOMAINE = "chauffage_intelligent";
 
 const LIBELLES_EFFECTIFS = { arret: "Arrêt", absent: "Absent", present: "Présent" };

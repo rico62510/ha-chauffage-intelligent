@@ -6,8 +6,8 @@ coupure d'Internet ou du service n'efface pas la couleur du jour en cours.
 
 Règles Tempo :
 * le « jour Tempo » va de 6 h à 6 h le lendemain : entre 0 h et 6 h, la couleur est celle
-  de la veille ;
-* heures creuses de 22 h à 6 h (réglables).
+  de la veille (début du jour réglable) ;
+* heures creuses de 22 h à 6 h chez EDF, 21 h à 7 h chez Octopus OctoTempo (réglables).
 
 Ce module est pur (pas de Home Assistant) ; l'appel réseau est fait par ``source_tempo.py``.
 
@@ -31,6 +31,26 @@ SOURCE_CAPTEURS = "capteurs"  # capteurs Home Assistant (intégration RTE Tempo 
 SOURCE_API = "api"  # service en ligne, lu par l'intégration
 SOURCES = (SOURCE_CAPTEURS, SOURCE_API)
 
+# 0.20.1 : offres Tempo connues. Les jours de couleur viennent toujours de RTE ; seules les
+# heures creuses et les prix changent d'un fournisseur à l'autre. Les prix ne sont jamais
+# figés ici (ils changent souvent) : pour une offre autre qu'EDF, ils se saisissent dans la
+# grille de l'onglet Énergie. Les heures restent modifiables (vérifier son contrat).
+OFFRE_PERSO = "perso"
+OFFRES: dict[str, dict[str, Any]] = {
+    "edf_tempo": {"nom": "EDF Tempo (tarif réglementé)", "hc_debut": "22:00", "hc_fin": "06:00",
+                  "debut_jour": "06:00", "prix_auto": True},
+    "octopus_octotempo": {"nom": "Octopus Energy OctoTempo", "hc_debut": "21:00", "hc_fin": "07:00",
+                          "debut_jour": "06:00", "prix_auto": False},
+    OFFRE_PERSO: {"nom": "Autre offre (réglages libres)"},
+}
+
+
+def appliquer_offre(reglages: ReglagesTempo, offre: str) -> ReglagesTempo:
+    """Renvoie les réglages avec les heures et le choix de prix de l'offre (inconnue = inchangés)."""
+    from dataclasses import replace
+    valeurs = {k: v for k, v in OFFRES.get(offre, {}).items() if k != "nom"}
+    return replace(reglages, offre=offre if offre in OFFRES else reglages.offre, **valeurs)
+
 # États de la source, affichés sur la carte et dans le panneau
 ETAT_OK = "ok"  # couleur connue, dernière lecture réussie
 ETAT_DEGRADE = "degrade"  # couleur connue grâce au cache, mais le service ne répond plus
@@ -43,8 +63,10 @@ class ReglagesTempo:
 
     source: str = SOURCE_CAPTEURS
     url: str = URL_DEFAUT
+    offre: str = "edf_tempo"  # 0.20.1 : offre choisie (préremplit heures et prix)
     hc_debut: str = "22:00"  # début des heures creuses
-    hc_fin: str = "06:00"  # fin des heures creuses (et début du jour Tempo)
+    hc_fin: str = "06:00"  # fin des heures creuses
+    debut_jour: str = "06:00"  # 0.20.1 : début du jour Tempo (RTE : 6 h), indépendant des HC
     heure_publication: str = "11:00"  # couleur du lendemain publiée vers cette heure
     intervalle_min: int = 60  # relecture normale (tarifs, jours restants)
     reessai_min: int = 15  # nouvel essai après un échec
@@ -60,6 +82,7 @@ class ReglagesTempo:
         donnees = donnees or {}
         defaut = cls()
         source = donnees.get("source", defaut.source)
+        offre = donnees.get("offre", defaut.offre)
 
         def heure(cle: str) -> str:
             texte = str(donnees.get(cle) or getattr(defaut, cle))
@@ -74,7 +97,9 @@ class ReglagesTempo:
         return cls(
             source=source if source in SOURCES else defaut.source,
             url=str(donnees.get("url") or defaut.url).rstrip("/"),
-            hc_debut=heure("hc_debut"), hc_fin=heure("hc_fin"), heure_publication=heure("heure_publication"),
+            offre=offre if offre in OFFRES else OFFRE_PERSO,
+            hc_debut=heure("hc_debut"), hc_fin=heure("hc_fin"), debut_jour=heure("debut_jour"),
+            heure_publication=heure("heure_publication"),
             intervalle_min=entier("intervalle_min", 15, 24 * 60),
             reessai_min=entier("reessai_min", 1, 6 * 60),
             prix_auto=bool(donnees.get("prix_auto", defaut.prix_auto)),
@@ -100,9 +125,13 @@ def heures_creuses(reglages: ReglagesTempo, instant: datetime) -> bool:
 
 
 def jour_tempo(reglages: ReglagesTempo, instant: datetime) -> date:
-    """Date du jour Tempo de l'instant : avant la fin des HC (6 h), c'est encore la veille."""
-    fin = lire_heure(reglages.hc_fin)
-    return (instant - timedelta(days=1)).date() if instant.time() < fin else instant.date()
+    """Date du jour Tempo de l'instant : avant le début du jour Tempo (6 h), c'est encore la veille.
+
+    0.20.1 : le début du jour est un réglage à part, car certaines offres (OctoTempo) ont des
+    heures creuses jusqu'à 7 h alors que la couleur RTE change à 6 h.
+    """
+    debut = lire_heure(reglages.debut_jour)
+    return (instant - timedelta(days=1)).date() if instant.time() < debut else instant.date()
 
 
 @dataclass

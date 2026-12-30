@@ -50,7 +50,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.20.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.20.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -67,7 +67,7 @@ elle s'active dans le panneau dès que la source correspondante existe.
 
 | Fonction | Source à installer | Type |
 | --- | --- | --- |
-| Tempo (couleur du jour, heures creuses) | **Rien à installer** : source « service en ligne intégré » (onglet Général). Sinon l'intégration **RTE Tempo** (Marketplace) ou tout capteur donnant la couleur et un capteur binaire « heures creuses » | Intégré / Marketplace |
+| Tempo (couleur du jour, heures creuses) | **Rien à installer** : source « service en ligne intégré » (onglet Général), offre EDF Tempo, Octopus OctoTempo ou réglages libres. Sinon l'intégration **RTE Tempo** (Marketplace) ou tout capteur donnant la couleur et un capteur binaire « heures creuses » | Intégré / Marketplace |
 | Saison | Intégration **Saison** (Season) | Intégrée |
 | Température extérieure | Tout capteur de température : station météo, sonde, intégration météo | Intégrée ou matériel |
 | Présence par distance | **Personnes** + **Proximité** (Proximity) ; position fournie par l'appli **Home Assistant Companion** | Intégrée |
@@ -433,6 +433,14 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_intelligent/exporter` (administrateur).
+
+## Offres Tempo (version 0.20.1)
+
+* Choix de l'offre dans l'onglet Général : EDF Tempo (heures creuses 22 h - 6 h, tarifs du
+  service), Octopus Energy OctoTempo (heures creuses 21 h - 7 h, prix saisis dans l'onglet
+  Énergie) ou autre offre (réglages libres). Les jours de couleur sont ceux de RTE pour toutes.
+* Nouveau réglage « Début du jour Tempo » (6 h) : la couleur change à 6 h même si les heures
+  creuses de l'offre finissent plus tard.
 
 ## Tempo intégré (version 0.20.0)
 

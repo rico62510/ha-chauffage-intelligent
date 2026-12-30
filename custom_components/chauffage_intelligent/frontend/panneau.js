@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.20.0";
+const VERSION_PANNEAU = "0.20.1";
 /** Sous-onglets de l'onglet Énergie : [identifiant, libellé]. */
 // Sous-onglets de l'onglet Surplus solaire (0.16.5)
 const SOUS_ONGLETS_SOLAIRE = [
@@ -203,6 +203,16 @@ function valeursInterrupteur(hass, entityId) {
   return ["switch", "binary_sensor", "input_boolean", "light"].includes(entityId.split(".")[0]) ? ["on", "off"] : [];
 }
 
+/**
+ * Offres Tempo (0.20.1) : les jours de couleur viennent de RTE, seules les heures creuses et les
+ * prix changent. Choisir une offre préremplit ces réglages (toujours modifiables ensuite).
+ */
+const OFFRES_TEMPO = {
+  edf_tempo: { nom: "EDF Tempo (tarif réglementé)", hc_debut: "22:00", hc_fin: "06:00", debut_jour: "06:00", prix_auto: true },
+  octopus_octotempo: { nom: "Octopus Energy OctoTempo", hc_debut: "21:00", hc_fin: "07:00", debut_jour: "06:00", prix_auto: false },
+  perso: { nom: "Autre offre (réglages libres)" },
+};
+
 /** Complète les réglages généraux et les chauffages (configuration d'une version antérieure). */
 function completerConfiguration(config) {
   config.droits ??= { defaut: "utilisateur", utilisateurs: {} }; // 0.19.0
@@ -216,7 +226,7 @@ function completerConfiguration(config) {
   r.ignorer_tempo ??= false;
   r.tempo_indisponible_vrai ??= true;
   // 0.20.0 : source Tempo (capteurs Home Assistant ou service en ligne intégré)
-  r.tempo = { source: "capteurs", url: "https://www.api-couleur-tempo.fr/api", hc_debut: "22:00", hc_fin: "06:00",
+  r.tempo = { source: "capteurs", url: "https://www.api-couleur-tempo.fr/api", offre: "edf_tempo", hc_debut: "22:00", hc_fin: "06:00", debut_jour: "06:00",
     heure_publication: "11:00", intervalle_min: 60, reessai_min: 15, prix_auto: true, ...(r.tempo || {}) };
   r.entite_temp_ext ??= "sensor.temperature_exterieure";
   r.temp_ext_hysteresis ??= 0.5;
@@ -1444,6 +1454,7 @@ class ChauffageIntelligentPanneau extends HTMLElement {
         const t = c.reglages.tempo;
         const cle = champ.dataset.cle;
         if (cle === "prix_auto") t.prix_auto = valeur;
+        else if (cle === "offre") { const { nom, ...reglages } = OFFRES_TEMPO[valeur] || {}; Object.assign(t, reglages, { offre: valeur }); }
         else if (["intervalle_min", "reessai_min"].includes(cle)) { if (nombre(valeur) > 0) t[cle] = Math.round(nombre(valeur)); }
         else if (cle === "url") t.url = valeur.trim() || "https://www.api-couleur-tempo.fr/api";
         else if (valeur) t[cle] = valeur;
@@ -1727,10 +1738,17 @@ class ChauffageIntelligentPanneau extends HTMLElement {
           <option value="api" ${r.tempo.source === "api" ? "selected" : ""}>Service en ligne intégré (api-couleur-tempo.fr, sans autre intégration)</option>
         </select></label>
         ${r.tempo.source === "api" ? `
+        <label class="champ"><span>Offre</span><select data-champ="reglage-tempo" data-cle="offre">
+          ${Object.entries(OFFRES_TEMPO).map(([k, o]) => `<option value="${k}" ${r.tempo.offre === k ? "selected" : ""}>${esc(o.nom)}</option>`).join("")}
+        </select></label>
+        <p class="aide">Les jours bleus, blancs et rouges sont ceux de RTE pour toutes les offres ; l'offre préremplit les heures creuses
+          et le choix des prix. Vérifiez-les sur votre contrat : elles restent modifiables. Pour une offre autre qu'EDF, saisissez vos prix
+          dans la grille Tempo de l'onglet Énergie.</p>
         <label class="champ"><span>Adresse du service</span><input type="url" value="${esc(r.tempo.url)}" data-champ="reglage-tempo" data-cle="url" style="min-width:320px"></label>
         <div class="ligne-champs">
           <label class="champ"><span>Heures creuses de</span><input type="time" value="${esc(r.tempo.hc_debut)}" data-champ="reglage-tempo" data-cle="hc_debut"></label>
           <label class="champ"><span>à</span><input type="time" value="${esc(r.tempo.hc_fin)}" data-champ="reglage-tempo" data-cle="hc_fin"></label>
+          <label class="champ"><span>Début du jour Tempo</span><input type="time" value="${esc(r.tempo.debut_jour)}" data-champ="reglage-tempo" data-cle="debut_jour"></label>
           <label class="champ"><span>Couleur du lendemain attendue à</span><input type="time" value="${esc(r.tempo.heure_publication)}" data-champ="reglage-tempo" data-cle="heure_publication"></label>
         </div>
         <div class="ligne-champs">
@@ -1738,8 +1756,8 @@ class ChauffageIntelligentPanneau extends HTMLElement {
           <label class="champ"><span>Après une erreur, nouvel essai toutes les</span><input type="number" min="1" step="1" value="${r.tempo.reessai_min}" data-champ="reglage-tempo" data-cle="reessai_min"> min</label>
         </div>
         <label class="champ"><input type="checkbox" ${r.tempo.prix_auto ? "checked" : ""} data-champ="reglage-tempo" data-cle="prix_auto">
-          <span>Prendre les tarifs Tempo du service (sinon la grille saisie dans Énergie)</span></label>
-        <p class="aide">Le jour Tempo va de la fin des heures creuses (6 h) au lendemain même heure. Les couleurs sont gardées en mémoire :
+          <span>Prendre les tarifs Tempo du service (tarif réglementé EDF ; sinon la grille saisie dans Énergie)</span></label>
+        <p class="aide">Le jour Tempo va de 6 h au lendemain 6 h (couleur RTE), même si les heures creuses de l'offre finissent plus tard. Les couleurs sont gardées en mémoire :
           une coupure d'Internet ne change rien tant que la couleur du jour est connue (elle l'est dès la veille vers 11 h).
           L'intégration crée ses propres capteurs Tempo (couleur du jour et du lendemain, heures creuses, prix du kWh, jours restants,
           source en défaut) : l'intégration RTE Tempo n'est plus nécessaire.</p>` : `

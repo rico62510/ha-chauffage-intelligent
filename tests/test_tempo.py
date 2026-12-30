@@ -91,3 +91,17 @@ def test_reglages_tempo_dans_la_configuration():
     relu = Configuration.depuis_dict(config.vers_dict())
     assert relu.reglages.tempo == config.reglages.tempo
     assert timedelta(minutes=relu.reglages.tempo.intervalle_min) == timedelta(hours=1)
+
+
+def test_offres_et_debut_du_jour():
+    from logique.tempo import appliquer_offre
+    octopus = appliquer_offre(ReglagesTempo(source=SOURCE_API), "octopus_octotempo")
+    assert (octopus.hc_debut, octopus.hc_fin, octopus.debut_jour, octopus.prix_auto) == ("21:00", "07:00", "06:00", False)
+    # 6 h 30 : couleur du nouveau jour, mais encore en heures creuses (jusqu'à 7 h)
+    assert jour_tempo(octopus, t(31, 6, 30)).isoformat() == "2026-12-31"
+    assert heures_creuses(octopus, t(31, 6, 30)) and heures_creuses(octopus, t(30, 21, 0))
+    assert not heures_creuses(octopus, t(31, 7, 0))
+    # Offre libre : rien ne change ; offre inconnue en stockage → libre
+    assert appliquer_offre(octopus, "perso").hc_debut == "21:00"
+    assert ReglagesTempo.depuis_dict({"offre": "inconnue"}).offre == "perso"
+    assert ReglagesTempo.depuis_dict({}).debut_jour == "06:00"

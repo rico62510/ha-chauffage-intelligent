@@ -238,6 +238,10 @@ change('[data-champ="reglage"][data-cle="entite_heure_simulee"]', "input_datetim
 ok(root.querySelector('[data-champ="reglage"][data-cle="entite_tempo_couleur"]') && !root.querySelector('[data-champ="reglage-tempo"][data-cle="url"]'), "Tempo : capteurs par défaut");
 change('[data-champ="reglage-tempo"][data-cle="source"]', "api");
 ok(root.querySelector('[data-champ="reglage-tempo"][data-cle="url"]') && !root.querySelector('[data-champ="reglage"][data-cle="entite_tempo_couleur"]'), "Tempo : réglages du service en ligne");
+change('[data-champ="reglage-tempo"][data-cle="offre"]', "octopus_octotempo");
+ok(el._config.reglages.tempo.hc_debut === "21:00" && el._config.reglages.tempo.hc_fin === "07:00" && el._config.reglages.tempo.prix_auto === false
+  && root.querySelector('[data-champ="reglage-tempo"][data-cle="debut_jour"]').value === "06:00", "Tempo : offre Octopus OctoTempo préremplie");
+change('[data-champ="reglage-tempo"][data-cle="offre"]', "perso");
 change('[data-champ="reglage-tempo"][data-cle="hc_debut"]', "21:30");
 change('[data-champ="reglage-tempo"][data-cle="reessai_min"]', "10");
 change('[data-champ="reglage-tempo"][data-cle="prix_auto"]', false);
