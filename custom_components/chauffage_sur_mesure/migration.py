@@ -62,12 +62,12 @@ async def _copier_stockage(hass: HomeAssistant) -> list[str]:
 
 
 def _ancien_appareil(registre: dr.DeviceRegistry) -> dr.DeviceEntry | None:
-    """Appareil de l'ancienne intégration, cherché dans le registre (sans fonction dépréciée)."""
+    """Appareil de l'ancienne intégration (avec la fonction de recherche non dépréciée)."""
     identifiant = (ANCIEN_DOMAINE, ANCIEN_DOMAINE)
-    for appareil in registre.devices.values():
-        if identifiant in appareil.identifiers:
-            return appareil
-    return None
+    # Home Assistant 2026.12 et suivants : recherche par identifiant ; avant : async_get_device
+    if hasattr(registre, "async_get_device_by_identifier"):
+        return registre.async_get_device_by_identifier(identifiant)
+    return registre.async_get_device(identifiers={identifiant})
 
 
 def nouvel_identifiant(ancien: str) -> str:
