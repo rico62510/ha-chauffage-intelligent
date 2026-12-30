@@ -25,7 +25,8 @@ import logging
 from typing import Any
 
 from homeassistant.components import persistent_notification
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler, ConfigEntryState
+from homeassistant.exceptions import ConfigEntryError
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType
@@ -85,10 +86,24 @@ async def async_migrer(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     _LOGGER.warning("Reprise de l'ancienne intégration %s", ANCIEN_DOMAINE)
 
-    # 1. Arrêt de l'ancienne intégration (elle enregistre ses fichiers en s'arrêtant)
+    # 1. Arrêt de l'ancienne intégration (elle enregistre ses fichiers en s'arrêtant).
+    #    Si elle refuse de s'arrêter, on la désactive ; si elle tourne encore, on ne touche à
+    #    rien (deux intégrations ne doivent jamais piloter les mêmes chauffages).
     for ancienne in anciennes:
-        if ancienne.state is ConfigEntryState.LOADED:
+        if ancienne.state is not ConfigEntryState.LOADED:
+            continue
+        try:
             await hass.config_entries.async_unload(ancienne.entry_id)
+        except Exception:  # noqa: BLE001 - erreur de l'ancien code : on la consigne et on insiste
+            _LOGGER.exception("Arrêt de l'ancienne intégration : erreur")
+        if ancienne.state is ConfigEntryState.LOADED:
+            await hass.config_entries.async_set_disabled_by(
+                ancienne.entry_id, ConfigEntryDisabler.USER
+            )
+        if ancienne.state is ConfigEntryState.LOADED:
+            raise ConfigEntryError(
+                "L'ancienne intégration « Chauffage intelligent » refuse de s'arrêter : reprise annulée"
+            )
 
     # 2. Fichiers de stockage
     copies = await _copier_stockage(hass)
@@ -120,18 +135,25 @@ async def async_migrer(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             continue  # déjà reprise
         if hass.states.get(ancienne_entite.entity_id) is not None:
             hass.states.async_remove(ancienne_entite.entity_id)
-        registre_entites.async_update_entity_platform(
-            ancienne_entite.entity_id,
-            DOMAIN,
-            new_config_entry_id=entry.entry_id,
-            new_unique_id=uid,
-            new_device_id=appareil.id,
-        )
+        try:
+            registre_entites.async_update_entity_platform(
+                ancienne_entite.entity_id,
+                DOMAIN,
+                new_config_entry_id=entry.entry_id,
+                new_unique_id=uid,
+                new_device_id=appareil.id,
+            )
+        except Exception:  # noqa: BLE001 - une entité en échec ne bloque pas les autres
+            _LOGGER.exception("Reprise de l'entité %s : échec", ancienne_entite.entity_id)
+            continue
         deplacees += 1
 
     # 5. Suppression de l'ancienne entrée (et de son appareil, désormais vide)
     for ancienne in anciennes:
-        await hass.config_entries.async_remove(ancienne.entry_id)
+        try:
+            await hass.config_entries.async_remove(ancienne.entry_id)
+        except Exception:  # noqa: BLE001 - l'entrée reste visible mais n'est plus chargée
+            _LOGGER.exception("Suppression de l'ancienne entrée %s : échec", ancienne.entry_id)
     if ancien_appareil is not None and registre_appareils.async_get(ancien_appareil.id) is not None:
         registre_appareils.async_remove_device(ancien_appareil.id)
 
