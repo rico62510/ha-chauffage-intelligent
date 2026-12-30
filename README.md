@@ -50,7 +50,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.20.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.20.2** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -433,6 +433,11 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_intelligent/exporter` (administrateur).
+
+## Icône de l'intégration (version 0.20.2)
+
+* Icône et logo propres (dossier `brand/`, Home Assistant 2026.3 ou plus récent) : fini
+  « icon not available » dans Paramètres et Appareils et services. Source : `docs/images/icone.svg`.
 
 ## Offres Tempo (version 0.20.1)
 

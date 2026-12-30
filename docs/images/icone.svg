@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14243F"/><stop offset="0.6" stop-color="#1D2A44"/><stop offset="1" stop-color="#4A2418"/>
+    </linearGradient>
+    <linearGradient id="flamme" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#E8433A"/><stop offset="0.55" stop-color="#F5893A"/><stop offset="1" stop-color="#F9C55B"/>
+    </linearGradient>
+    <linearGradient id="coeur" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#FFE6A3"/><stop offset="1" stop-color="#FFF6DA"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#fond)"/>
+  <!-- toit de la maison -->
+  <path d="M40 112 L128 40 L216 112" fill="none" stroke="#9FB3D9" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- flamme -->
+  <path d="M128 72 C150 102 176 120 176 160 C176 190 154 208 128 208 C102 208 80 190 80 160 C80 136 94 122 104 108 C106 124 112 134 122 138 C116 114 118 94 128 72 Z" fill="url(#flamme)"/>
+  <path d="M128 132 C140 148 152 158 152 176 C152 192 141 202 128 202 C115 202 104 192 104 176 C104 164 112 156 118 148 C120 158 124 162 128 164 C126 154 125 144 128 132 Z" fill="url(#coeur)"/>
+  <!-- pastilles Tempo -->
+  <circle cx="92" cy="228" r="0" fill="none"/>
+</svg>
