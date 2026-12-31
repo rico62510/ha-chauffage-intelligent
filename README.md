@@ -116,7 +116,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.23.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.23.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -502,6 +502,10 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_sur_mesure/exporter` (administrateur).
+
+## kWh/m² par jour (version 0.23.1)
+
+Dans l'onglet Analyse, la répartition par pièce affiche maintenant le ratio en **kWh/m² par jour en moyenne** : on peut comparer une journée, une semaine ou un mois. Le total sur la période reste indiqué dans le texte et au survol de chaque valeur.
 
 ## Simulateur de coût (version 0.23.0)
 

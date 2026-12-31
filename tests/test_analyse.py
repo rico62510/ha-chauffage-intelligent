@@ -226,6 +226,7 @@ def test_repartition_par_piece_et_poele_partage():
     assert next(p for p in r["pieces"] if p["id"] == "bureau")["kwh"] == pytest.approx(elec + 3.0 * 0.4, abs=0.01)
     assert salon["pct"] + bureau["pct"] == pytest.approx(100, abs=0.2)
     assert r["kwh_m2"] == pytest.approx(r["total_kwh"] / 100, abs=0.01)
+    assert r["kwh_m2_jour"] == pytest.approx(r["total_kwh"] / 100 * 24, rel=0.01)  # une heure = 1/24 de jour
 
 
 def test_ouverture_vue_par_deux_chauffages_regroupee():

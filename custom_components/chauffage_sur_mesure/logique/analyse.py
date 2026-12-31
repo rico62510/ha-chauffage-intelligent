@@ -505,6 +505,10 @@ def repartition(heures: list[dict[str, Any]], reglages: ReglagesBilan) -> dict[s
             else:
                 non_reparti += a[0]
     total = sum(par_chauffage.values()) + non_reparti
+    # 0.23.0 : la période peut couvrir plusieurs jours ; le ratio par m² se compare en
+    # moyenne par jour (le total de la période grandit avec sa durée)
+    jours = len(heures) / 24 if heures else 0.0
+    par_jour = (lambda v: round(v / jours, 3)) if jours else (lambda v: None)  # noqa: E731
     pieces = []
     ranges: set[str] = set()
     for p in reglages.pieces:
@@ -512,13 +516,16 @@ def repartition(heures: list[dict[str, Any]], reglages: ReglagesBilan) -> dict[s
         ranges.update(p.chauffages)
         pieces.append({"id": p.id, "nom": p.nom, "surface_m2": p.surface_m2, "kwh": round(kwh, 2),
                        "pct": round(100 * kwh / total, 1) if total else 0.0,
-                       "kwh_m2": round(kwh / p.surface_m2, 2) if p.surface_m2 else None})
+                       "kwh_m2": round(kwh / p.surface_m2, 2) if p.surface_m2 else None,
+                       "kwh_m2_jour": par_jour(kwh / p.surface_m2) if p.surface_m2 else None})
     hors_pieces = sum(v for e, v in par_chauffage.items() if e not in ranges) + non_reparti
     pieces.sort(key=lambda x: -x["kwh"])
     surface = reglages.surface_m2 or sum(p.surface_m2 for p in reglages.pieces)
     return {
         "total_kwh": round(total, 2), "surface_m2": surface,
         "kwh_m2": round(total / surface, 2) if surface else None,
+        "kwh_m2_jour": par_jour(total / surface) if surface else None,
+        "jours": round(jours, 1),
         "pieces": pieces, "non_reparti_kwh": round(hors_pieces, 2),
         "non_reparti_pct": round(100 * hors_pieces / total, 1) if total else 0.0,
     }
