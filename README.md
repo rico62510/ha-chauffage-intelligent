@@ -116,7 +116,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.23.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.24.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -502,6 +502,16 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_sur_mesure/exporter` (administrateur).
+
+## Repère de performance (version 0.24.0)
+
+L'onglet Analyse situe la maison sur une **échelle de A à G**, du vert au rouge, comme l'étiquette énergie du DPE :
+
+- la chaleur et l'énergie achetée de la période choisie sont projetées sur une saison de chauffe normale grâce aux degrés-jours (base 18), puis rapportées au m² ;
+- l'énergie primaire suit la convention du DPE : électricité achetée × coefficient réglementaire (1,9 en 2026, 1,7 à partir du 1er janvier 2027, appliqué automatiquement), combustible × 1 ;
+- tout est réglable dans Énergie › Maison et bilan : degrés-jours d'une saison normale chez soi (2 300 par défaut, nord de la France), coefficients, seuils des classes.
+
+C'est un repère indicatif, pas un DPE : chauffage seul, usage réel. Plus la période est longue et froide, plus il est juste.
 
 ## kWh/m² par jour (version 0.23.1)
 

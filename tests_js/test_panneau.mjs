@@ -110,6 +110,8 @@ ok(root.textContent.includes("2 gérés sur 3") && root.textContent.includes("Fo
     pourquoi: [{ cause: "climat", kwh: 24, signe: "+24 kWh", texte: "Plus froid : 1,2 °C de moins dehors en moyenne" },
       { cause: "reste", kwh: 0.4, signe: "+0,4 kWh", texte: "Non expliqué : 0 % — faible, rien à signaler" }],
     deperditions: { jours: 5, statut: "apprentissage", jours_soleil: 0, w_par_c: 320, bas: 290, haut: 350, w_par_c_m2: 1.9 }, surface_m2: 168,
+    performance: { possible: true, dju: 27, dju_saison: 2300, dju_min: 10, coef_ep_elec: 1.9, coef_ep_elec_auto: true, coef_ep_combustible: 1,
+      seuils: [70, 110, 180, 250, 330, 420], chaleur_kwh_m2: 97.7, finale_kwh_m2: 111.3, primaire_kwh_m2: 117.5, classe: "C" },
     evenements: [ev, { type: "mode", debut: "2026-12-20T08:00:00+01:00", de: "present", vers: "absent" }],
   };
   let libererAnalyse;
@@ -135,6 +137,10 @@ ok(root.textContent.includes("2 gérés sur 3") && root.textContent.includes("Fo
   await new Promise((r) => setTimeout(r, 20));
   ok(appels.at(-1).type === "chauffage_sur_mesure/analyse_evenement" && root.querySelectorAll("svg.graphique").length >= 3, "événement : courbes affichées");
   ok(root.textContent.includes("ouverture (fenêtre, porte)"), "événement : légende");
+  // 0.24.0 : repère de performance
+  ok(root.textContent.includes("Repère de performance") && root.querySelectorAll(".classe-ligne").length === 7, "performance : échelle A à G");
+  ok(root.querySelector(".classe-moi")?.textContent.includes("C") && root.querySelector(".classe-repere")?.textContent.includes("118"), "performance : classe et valeur de la maison");
+  ok(root.querySelector(".classe-barre").style.background.includes("0, 156, 109") || root.querySelector(".classe-barre").getAttribute("style").includes("#009C6D"), "performance : A en vert");
   // 0.23.0 : simulateur de coût
   ok(root.textContent.includes("Simulateur de coût") && root.querySelector('[data-champ="simulation"][data-cle="ecart"]'), "simulateur : carte affichée");
   const appelWS = hass.callWS;

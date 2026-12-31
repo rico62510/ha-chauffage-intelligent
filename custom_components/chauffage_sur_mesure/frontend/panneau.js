@@ -14,7 +14,9 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.23.1";
+const VERSION_PANNEAU = "0.24.0";
+// 0.24.0 : couleurs de l'étiquette énergie (A vert foncé → G rouge)
+const COULEURS_CLASSES = ["#009C6D", "#52B153", "#A5CC74", "#F4E70F", "#F0B50F", "#EB8235", "#D7221F"];
 
 /**
  * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
@@ -361,7 +363,10 @@ function completerConfiguration(config) {
     zones_combustible: Object.fromEntries(Object.entries(bilan.zones_combustible || {}).map(([k, v]) => [k, [...v]])),
     demandes: { ...(bilan.demandes || {}) }, entite_conso_maison: bilan.entite_conso_maison || "", entite_production: bilan.entite_production || "",
     part_electromenager: bilan.part_electromenager ?? 0.8, occupant_w: bilan.occupant_w ?? 80,
-    variation_int_max: bilan.variation_int_max ?? 0.5 };
+    variation_int_max: bilan.variation_int_max ?? 0.5,
+    // 0.24.0 : repère de performance
+    dju_saison: bilan.dju_saison ?? 2300, coef_ep_elec: bilan.coef_ep_elec ?? 0, coef_ep_combustible: bilan.coef_ep_combustible ?? 1,
+    seuils_classes: [...(bilan.seuils_classes || [70, 110, 180, 250, 330, 420])] };
   config.vacances = { actif: false, source: "calendrier", entite_calendrier: "", mot_cle: "", periodes: [], anticipation_h: 6,
     suspendre_chauffe_eau: true, ...(config.vacances || {}) };
   // Énergie : prix du kWh (capteur, grille Tempo, prix de base)
@@ -1372,6 +1377,14 @@ class ChauffageSurMesurePanneau extends HTMLElement {
         else if (genre === "entite_conso_maison" || genre === "entite_production") b[genre] = valeur;
         else if (genre === "part_electromenager") b.part_electromenager = Math.min(100, Math.max(0, n ?? 80)) / 100;
         else if (genre === "variation_int_max") b.variation_int_max = Math.min(5, Math.max(0.1, n ?? 0.5));
+        else if (genre === "dju_saison") b.dju_saison = Math.min(6000, Math.max(100, n ?? 2300));
+        else if (genre === "coef_ep_elec") b.coef_ep_elec = Math.min(5, Math.max(0, n ?? 0));
+        else if (genre === "coef_ep_combustible") b.coef_ep_combustible = Math.min(5, Math.max(0.1, n ?? 1));
+        else if (genre === "seuil") {
+          // « seuil|i » : limite haute de la classe i (A = 0) ; la grille doit rester croissante
+          const i = Number(cle);
+          if (n > 0) b.seuils_classes[i] = n;
+        }
         else if (genre === "zone") {
           // « zone|stock|chauffage » : chauffage alimenté par ce combustible
           const [, stock, ch] = champ.dataset.cle.split("|");
@@ -2507,6 +2520,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
       ${rp.non_reparti_pct >= 20 ? `<p class="message">${tr("{pourcentage} % de la chaleur n'est rangée dans aucune pièce : cochez les zones alimentées par le poêle et vérifiez que chaque chauffage est dans une pièce (Énergie › Maison et bilan).", { pourcentage: fr(rp.non_reparti_pct, 0) })}</p>`
         : rp.non_reparti_kwh > 0.05 ? `<p class="aide">${tr("« Non réparti » : chaleur d'un combustible sans zone cochée, ou d'un chauffage rangé dans aucune pièce (Énergie › Maison et bilan).")}</p>` : ""}
     </section>` : "";
+    const performance = this._rendrePerformance(r.performance);
     const libelles = traduit({ fenetre: n_("Ouverture"), manuelle: n_("Réglage manuel"), mode: n_("Changement de mode") });
     const nomEntite = (e) => this._hass.states[e]?.attributes.friendly_name || e;
     const heure = (t) => new Date(t).toLocaleString(LOCALE(), { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -2528,7 +2542,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
       ${r.evenements.length ? `<div class="defilement"><table class="evenements"><thead><tr><th>${tr("Quand")}</th><th>${tr("Événement")}</th><th>${tr("Pièce")}</th><th>${tr("Durée")}</th><th>${tr("Détail")}</th><th>${tr("Surcroît")}</th></tr></thead><tbody>${lignes}</tbody></table></div>`
         : `<p class="aide">${tr("Aucun événement sur la période.")}</p>`}
     </section>`;
-    return `${choix}${resume}${pourquoi}${this._rendreSimulateur()}${jours}${repartition}${deperditions}${evenements}`;
+    return `${choix}${resume}${pourquoi}${this._rendreSimulateur()}${jours}${repartition}${performance}${deperditions}${evenements}`;
   }
 
   // Simulateur de coût (0.23.0) ------------------------------------------------------------
@@ -2548,6 +2562,39 @@ class ChauffageSurMesurePanneau extends HTMLElement {
   }
 
   /** Carte du simulateur : décalage de consigne, pièce, et ce que la période aurait coûté. */
+  /** Repère de performance (0.24.0) : échelle A à G, du vert au rouge, façon étiquette DPE. */
+  _rendrePerformance(pf) {
+    if (!pf) return "";
+    const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
+    const titre = `<h2>${tr("Repère de performance")}</h2>`;
+    if (!pf.possible) {
+      const raison = pf.raison === "surface"
+        ? tr("Renseignez la surface des pièces (Énergie › Maison et bilan) pour situer la maison sur l'échelle.")
+        : tr("Période trop courte ou trop douce pour une projection sur la saison ({dju} degrés-jours, il en faut au moins {min}) : choisissez au moins quelques jours de chauffe.", { dju: fr(pf.dju, 0), min: fr(pf.dju_min, 0) });
+      return `<section class="carte">${titre}<p class="aide">${raison}</p></section>`;
+    }
+    const seuils = pf.seuils;
+    const bornes = (i) => (i === 0 ? `< ${fr(seuils[0], 0)}` : i === 6 ? `≥ ${fr(seuils[5], 0)}` : `${fr(seuils[i - 1], 0)} – ${fr(seuils[i] - 1, 0)}`);
+    const lignes = COULEURS_CLASSES.map((couleur, i) => {
+      const lettre = "ABCDEFG"[i];
+      const moi = lettre === pf.classe;
+      return `<div class="classe-ligne${moi ? " classe-moi" : ""}">
+        <span class="classe-barre" style="width:${34 + i * 9}%;background:${couleur};${i >= 3 && i <= 4 ? "color:#333" : ""}"><span>${bornes(i)}</span><strong>${lettre}</strong></span>
+        ${moi ? `<span class="classe-repere" style="background:${couleur};${i >= 3 && i <= 4 ? "color:#333" : ""}"><strong>${fr(pf.primaire_kwh_m2, 0)}</strong> ${tr("kWh/m²/an")}</span>` : ""}
+      </div>`;
+    }).join("");
+    return `<section class="carte">${titre}
+      <div class="echelle-classes">${lignes}</div>
+      <div class="chiffres chiffres-stock">
+        <div><strong>${fr(pf.chaleur_kwh_m2, 0)} kWh/m²/an</strong><span>${tr("chaleur fournie, projetée sur une saison")}</span></div>
+        <div><strong>${fr(pf.finale_kwh_m2, 0)} kWh/m²/an</strong><span>${tr("énergie achetée (électricité et combustibles)")}</span></div>
+        <div><strong>${fr(pf.primaire_kwh_m2, 0)} kWh/m²/an</strong><span>${tr("énergie primaire : classe {classe}", { classe: pf.classe })}</span></div>
+      </div>
+      <p class="aide">${tr("Projection : la période choisie ({dju} degrés-jours) est ramenée à une saison normale de {saison} degrés-jours, puis divisée par la surface. Énergie primaire : électricité achetée × {elec}{auto}, combustible × {combustible}.", { dju: fr(pf.dju, 0), saison: fr(pf.dju_saison, 0), elec: fr(pf.coef_ep_elec, 1), auto: pf.coef_ep_elec_auto ? ` (${tr("valeur réglementaire du jour")})` : "", combustible: fr(pf.coef_ep_combustible, 1) })}</p>
+      <p class="aide">${tr("Repère indicatif, ce n'est pas un DPE : chauffage seul (sans eau chaude ni éclairage), selon votre usage réel et non un calcul conventionnel. Plus la période est longue et froide, plus il est juste. Réglages : Énergie › Maison et bilan.")}</p>
+    </section>`;
+  }
+
   _rendreSimulateur() {
     const s = this._simulation, r = s.resultat;
     const fr = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString(LOCALE(), { maximumFractionDigits: d }));
@@ -3689,7 +3736,18 @@ class ChauffageSurMesurePanneau extends HTMLElement {
         <label class="champ col"><span>${tr("Chaleur d'une personne présente")}</span><span class="ligne gauche saisie-unite"><input type="number" min="0" max="300" step="10" class="court" value="${b.occupant_w}" data-champ="bilan" data-cle="occupant_w"><span>W</span></span></label>
         <label class="champ col"><span>${tr("Déperdition : jour écarté si l'intérieur varie de plus de")}</span><span class="ligne gauche saisie-unite"><input type="number" min="0.1" max="5" step="0.1" class="court" value="${b.variation_int_max}" data-champ="bilan" data-cle="variation_int_max"><span>°C</span></span></label>
       </div>
-      <p class="aide">${tr("Un jour où la maison se réchauffe (ou se refroidit) stocke (ou rend) de la chaleur dans les murs : compté, il fausserait la déperdition.")}</p>`;
+      <p class="aide">${tr("Un jour où la maison se réchauffe (ou se refroidit) stocke (ou rend) de la chaleur dans les murs : compté, il fausserait la déperdition.")}</p>
+      <h3>${tr("Repère de performance")}</h3>
+      <p class="aide">${tr("L'onglet Analyse projette la période choisie sur une saison de chauffe normale (par les degrés-jours) et la place sur une échelle de A à G, comme l'étiquette énergie du DPE. Chauffage seul, usage réel : c'est un repère, pas un DPE.")}</p>
+      <div class="ligne gauche">
+        <label class="champ col"><span>${tr("Degrés-jours d'une saison normale chez vous (base 18)")}</span><span class="ligne gauche saisie-unite"><input type="number" min="100" max="6000" step="50" class="court" value="${b.dju_saison}" data-champ="bilan" data-cle="dju_saison"><span>DJU</span></span></label>
+        <label class="champ col"><span>${tr("Énergie primaire par kWh électrique (0 = valeur réglementaire du jour)")}</span><input type="number" min="0" max="5" step="0.1" class="court" value="${b.coef_ep_elec}" data-champ="bilan" data-cle="coef_ep_elec"></label>
+        <label class="champ col"><span>${tr("Énergie primaire par kWh de combustible")}</span><input type="number" min="0.1" max="5" step="0.1" class="court" value="${b.coef_ep_combustible}" data-champ="bilan" data-cle="coef_ep_combustible"></label>
+      </div>
+      <div class="ligne gauche">
+        ${"ABCDEF".split("").map((c, i) => `<label class="champ col"><span>${tr("Classe {classe} : moins de", { classe: c })}</span><span class="ligne gauche saisie-unite"><input type="number" min="1" max="2000" step="1" class="court" value="${b.seuils_classes[i]}" data-champ="bilan" data-cle="seuil|${i}"><span>kWh/m²/an</span></span></label>`).join("")}
+      </div>
+      <p class="aide">${tr("Degrés-jours : environ 2 300 dans le nord de la France d'octobre à mi-mai, moins dans l'ouest et le sud, plus dans l'est et en montagne (Météo-France publie les normales de chaque station). Électricité : 1,9 en 2026, 1,7 à partir de 2027 pour le DPE. Les seuils par défaut sont ceux du DPE (A < 70, B < 110, C < 180, D < 250, E < 330, F < 420 kWh/m²/an).")}</p>`;
   }
 
   /** Enregistreur d'analyse (0.14.0) : durée gardée et export CSV. */
@@ -3851,6 +3909,13 @@ ol.pourquoi .effet { display:inline-block; min-width:96px; font-weight:700; font
 .plus { color:#FF9F80; } .moins { color:#7FDCA4; }
 .chiffres small { margin-top:4px; font-size:12px; }
 .message-court { color:#FFB86B; font-size:12px; white-space:nowrap; }
+.echelle-classes { display:flex; flex-direction:column; gap:3px; margin:4px 0 12px; max-width:560px; }
+.classe-ligne { display:flex; align-items:center; gap:8px; }
+.classe-barre { display:flex; align-items:center; justify-content:space-between; height:24px; padding:0 8px; color:#fff; font-size:12px; clip-path:polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); padding-right:16px; box-sizing:border-box; }
+.classe-barre strong { font-size:16px; }
+.classe-moi .classe-barre { height:34px; font-weight:600; }
+.classe-repere { color:#fff; padding:4px 10px 4px 14px; border-radius:3px; white-space:nowrap; font-size:13px; clip-path:polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%); }
+.classe-repere strong { font-size:16px; }
 .barre-part { display:inline-block; width:80px; height:8px; border-radius:4px; background:var(--bord); vertical-align:middle; overflow:hidden; margin-right:6px; }
 .rubrique-visee { outline:2px solid var(--accent); outline-offset:4px; border-radius:8px; transition:outline-color .6s; }
 .barre-part span { display:block; height:100%; background:#FF8A3D; }

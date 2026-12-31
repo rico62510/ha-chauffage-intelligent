@@ -25,11 +25,11 @@ Module pur (pas de Home Assistant).
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
-from .bilan import COLONNES_PIECE_HEURE, ReglagesBilan
+from .bilan import COLONNES_PIECE_HEURE, ReglagesBilan, coef_ep_elec_du_jour
 from .textes import langue as tr_langue, n_, tr
 
 I = {c: n for n, c in enumerate(COLONNES_PIECE_HEURE)}
@@ -531,6 +531,49 @@ def repartition(heures: list[dict[str, Any]], reglages: ReglagesBilan) -> dict[s
     }
 
 
+# --- Repère de performance (0.24.0) ------------------------------------------------------
+
+CLASSES = "ABCDEFG"
+DJU_MIN_REPERE = 10.0  # en dessous (période trop courte ou trop douce), pas de projection
+
+
+def repere_performance(
+    totaux: dict[str, Any], surface: float, reglages: ReglagesBilan, jour: str | None = None,
+) -> dict[str, Any]:
+    """Projette la période sur une saison de chauffe normale et la place sur l'échelle A à G.
+
+    Chaleur et énergie achetée de la période sont ramenées à la saison par les degrés-jours
+    (consommation proportionnelle à la rigueur du temps), puis rapportées au m². L'énergie
+    primaire suit la convention du DPE : électricité achetée × coefficient réglementaire,
+    combustible × 1. Repère indicatif : chauffage seul (ni eau chaude ni éclairage), usage
+    réel et non conventionnel ; ce n'est pas un DPE.
+    """
+    jour = jour or date.today().isoformat()
+    coef_elec = reglages.coef_ep_elec or coef_ep_elec_du_jour(jour)
+    dju = float(totaux.get("dju") or 0.0)
+    base = {"possible": False, "dju": round(dju, 1), "dju_saison": reglages.dju_saison,
+            "dju_min": DJU_MIN_REPERE, "coef_ep_elec": coef_elec, "coef_ep_elec_auto": not reglages.coef_ep_elec,
+            "coef_ep_combustible": reglages.coef_ep_combustible, "seuils": list(reglages.seuils_classes)}
+    if surface <= 0:
+        return {**base, "raison": "surface"}
+    if dju < DJU_MIN_REPERE:
+        return {**base, "raison": "dju"}
+    facteur = reglages.dju_saison / dju / surface
+    chaleur = float(totaux.get("chaleur_kwh") or 0.0)
+    elec = float(totaux.get("achat_elec_kwh") or 0.0)
+    combustibles = float(totaux.get("combustibles_kwh") or 0.0)
+    finale = (elec + combustibles) * facteur
+    primaire = (elec * coef_elec + combustibles * reglages.coef_ep_combustible) * facteur
+    rang = next((i for i, seuil in enumerate(reglages.seuils_classes) if primaire < seuil), 6)
+    return {
+        **base, "possible": True,
+        "chaleur_kwh_m2": round(chaleur * facteur, 1),
+        "finale_kwh_m2": round(finale, 1),
+        "primaire_kwh_m2": round(primaire, 1),
+        "classe": CLASSES[rang],
+    }
+
+
 # --- Tout -------------------------------------------------------------------------------
 
 def analyser(
@@ -539,6 +582,7 @@ def analyser(
     detail: dict[str, list[list[Any]]], reglages: ReglagesBilan,
     prix_stocks: dict[str, float] | None = None,
     corrections: dict[str, list[tuple[str, str, float]]] | None = None,
+    jour: str | None = None,
 ) -> dict[str, Any]:
     """Analyse complète : totaux, décomposition, pourquoi, déperditions, événements.
 
@@ -556,6 +600,7 @@ def analyser(
     fen_a = sum(g["kwh"] or 0.0 for g in groupes_a if g["type"] == "fenetre")
     fen_b = sum(g["kwh"] or 0.0 for g in groupes_b if g["type"] == "fenetre")
     d = decomposer(a, b, fen_a, fen_b)
+    performance = repere_performance(a, surface, reglages, jour)
     for t in (a, b):
         for cle in ("somme_ext", "somme_int", "dh", "chaleur_mesuree_kwh", "manuel_dh", "gains_mesures_kwh"):
             t.pop(cle, None)
@@ -567,6 +612,7 @@ def analyser(
         "pourquoi": expliquer(d, a, b),
         "deperditions": dep,
         "repartition": repartition(heures_a, reglages),
+        "performance": performance,
         "evenements": groupes_a[:200],
         "surface_m2": surface,
         "corrections": resume_corrections(

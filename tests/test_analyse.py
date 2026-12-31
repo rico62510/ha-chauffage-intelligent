@@ -246,3 +246,40 @@ def test_ouverture_vue_par_deux_chauffages_regroupee():
     assert g["capteurs"] == ["binary_sensor.porte"] and g["kwh"] == 0.0  # 2 min : négligeable
     longue = {**base, "fin": (t0 + timedelta(minutes=90)).isoformat(), "minutes": 30, "piece": "climate.entree"}
     assert estimer_fenetre(longue, detail) is None  # radiateur à l'arrêt : non chiffré
+
+
+def test_repere_performance_projection_et_classe():
+    """0.24.0 : projection par les degrés-jours, énergie primaire, classe A à G."""
+    from logique.analyse import repere_performance
+    from logique.bilan import ReglagesBilan, coef_ep_elec_du_jour
+
+    reglages = ReglagesBilan(dju_saison=2300)
+    totaux = {"dju": 27.0, "chaleur_kwh": 192.65, "achat_elec_kwh": 7.96, "combustibles_kwh": 211.42}
+    r = repere_performance(totaux, 168.0, reglages, "2026-12-31")
+    facteur = 2300 / 27 / 168
+    assert r["possible"] and r["coef_ep_elec"] == 1.9 and r["coef_ep_elec_auto"]
+    assert r["chaleur_kwh_m2"] == pytest.approx(192.65 * facteur, abs=0.1)
+    assert r["primaire_kwh_m2"] == pytest.approx((7.96 * 1.9 + 211.42) * facteur, abs=0.1)
+    assert r["classe"] == "C"  # ≈ 117 kWh/m²/an
+    # le coefficient de l'électricité suit la date, ou la valeur choisie
+    assert coef_ep_elec_du_jour("2027-01-01") == 1.7 and coef_ep_elec_du_jour("2025-06-01") == 2.3
+    assert repere_performance(totaux, 168.0, reglages, "2027-01-02")["coef_ep_elec"] == 1.7
+    assert repere_performance(totaux, 168.0, ReglagesBilan(coef_ep_elec=2.5), "2026-12-31")["coef_ep_elec"] == 2.5
+    # bornes : classe A sous le premier seuil, G au-delà du dernier
+    assert repere_performance({**totaux, "combustibles_kwh": 0, "achat_elec_kwh": 0}, 168.0, reglages)["classe"] == "A"
+    assert repere_performance({**totaux, "combustibles_kwh": 2000}, 168.0, reglages)["classe"] == "G"
+    # pas de projection sans surface ni sur une période trop douce
+    assert repere_performance(totaux, 0.0, reglages)["raison"] == "surface"
+    assert repere_performance({**totaux, "dju": 4.0}, 168.0, reglages)["raison"] == "dju"
+
+
+def test_reglages_performance_lus_et_bornes():
+    from logique.bilan import SEUILS_CLASSES_DEFAUT, ReglagesBilan
+
+    r = ReglagesBilan.depuis_dict({"dju_saison": 1800, "coef_ep_elec": 1.7, "seuils_classes": [50, 90, 150, 230, 330, 450]})
+    assert r.dju_saison == 1800 and r.coef_ep_elec == 1.7 and r.seuils_classes == [50, 90, 150, 230, 330, 450]
+    assert ReglagesBilan.depuis_dict(r.vers_dict()).seuils_classes == r.seuils_classes
+    # grille incohérente (non croissante, incomplète) : grille du DPE
+    assert ReglagesBilan.depuis_dict({"seuils_classes": [70, 60, 180, 250, 330, 420]}).seuils_classes == list(SEUILS_CLASSES_DEFAUT)
+    assert ReglagesBilan.depuis_dict({"seuils_classes": "x"}).seuils_classes == list(SEUILS_CLASSES_DEFAUT)
+    assert ReglagesBilan.depuis_dict({}).dju_saison == 2300

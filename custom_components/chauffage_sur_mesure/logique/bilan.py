@@ -42,6 +42,35 @@ RENDEMENT_DEFAUT = {"pellets": 0.87, "fuel": 0.85}
 DUREE_MAX_PAS_MIN = 5.0  # au-delà (Home Assistant arrêté), l'intervalle n'est pas compté
 
 
+# 0.24.0 : repère de performance
+DJU_SAISON_DEFAUT = 2300.0  # nord de la France, octobre à mi-mai (à adapter à sa région)
+# limites hautes des classes A à F en kWh d'énergie primaire par m² et par an (au-delà : G),
+# grille du DPE en vigueur (arrêté du 31 mars 2021)
+SEUILS_CLASSES_DEFAUT = (70.0, 110.0, 180.0, 250.0, 330.0, 420.0)
+# coefficient réglementaire de l'électricité (DPE) : (à partir du, valeur)
+COEF_EP_ELEC_DATES = (("2021-07-01", 2.3), ("2026-01-01", 1.9), ("2027-01-01", 1.7))
+
+
+def coef_ep_elec_du_jour(jour: str) -> float:
+    """Coefficient d'énergie primaire de l'électricité en vigueur à une date ISO."""
+    valeur = COEF_EP_ELEC_DATES[0][1]
+    for debut, v in COEF_EP_ELEC_DATES:
+        if jour >= debut:
+            valeur = v
+    return valeur
+
+
+def _lire_seuils(valeur: Any) -> list[float]:
+    """Six limites croissantes et positives, sinon la grille par défaut."""
+    try:
+        seuils = [float(v) for v in valeur]
+    except (TypeError, ValueError):
+        return list(SEUILS_CLASSES_DEFAUT)
+    if len(seuils) != 6 or seuils[0] <= 0 or any(b <= a for a, b in zip(seuils, seuils[1:])):
+        return list(SEUILS_CLASSES_DEFAUT)
+    return seuils
+
+
 @dataclass
 class Piece:
     """Une pièce de la maison (0.14.2) : sa surface, ses chauffages, sa température de référence.
@@ -106,6 +135,11 @@ class ReglagesBilan:
     # 0.16.6 : jour écarté du calcul de déperdition si l'intérieur a varié de plus de x °C
     # entre le début et la fin de la journée (chaleur stockée ou rendue par les murs)
     variation_int_max: float = 0.5
+    # 0.24.0 : repère de performance (échelle A à G, façon DPE, chauffage seul)
+    dju_saison: float = DJU_SAISON_DEFAUT  # degrés-jours (base 18) d'une saison de chauffe normale chez soi
+    coef_ep_elec: float = 0.0  # énergie primaire par kWh électrique acheté (0 = valeur réglementaire du jour)
+    coef_ep_combustible: float = 1.0  # énergie primaire par kWh de combustible (bois, gaz, fioul : 1)
+    seuils_classes: list[float] = field(default_factory=lambda: list(SEUILS_CLASSES_DEFAUT))
 
     def piece_de(self, entity_id: str) -> Piece | None:
         """Pièce d'un chauffage (None s'il n'est rangé dans aucune)."""
@@ -125,6 +159,8 @@ class ReglagesBilan:
             "entite_conso_maison": self.entite_conso_maison, "entite_production": self.entite_production,
             "part_electromenager": self.part_electromenager, "occupant_w": self.occupant_w,
             "variation_int_max": self.variation_int_max,
+            "dju_saison": self.dju_saison, "coef_ep_elec": self.coef_ep_elec,
+            "coef_ep_combustible": self.coef_ep_combustible, "seuils_classes": list(self.seuils_classes),
         }
 
     @classmethod
@@ -158,6 +194,10 @@ class ReglagesBilan:
             part_electromenager=min(1.0, max(0.0, _flottant(d.get("part_electromenager"), 0.8))),
             occupant_w=min(300.0, max(0.0, _flottant(d.get("occupant_w"), 80.0))),
             variation_int_max=min(5.0, max(0.1, _flottant(d.get("variation_int_max"), 0.5))),
+            dju_saison=min(6000.0, max(100.0, _flottant(d.get("dju_saison"), DJU_SAISON_DEFAUT))),
+            coef_ep_elec=min(5.0, max(0.0, _flottant(d.get("coef_ep_elec"), 0.0))),
+            coef_ep_combustible=min(5.0, max(0.1, _flottant(d.get("coef_ep_combustible"), 1.0))),
+            seuils_classes=_lire_seuils(d.get("seuils_classes")),
         )
 
 
