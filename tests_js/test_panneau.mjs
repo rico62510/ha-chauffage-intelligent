@@ -242,7 +242,8 @@ change('[data-champ="tempo"][data-couleur="rouge"][data-periode="hp"]', false);
 ok(root.querySelector('[data-champ="tempo"][data-couleur="rouge"][data-periode="hp"]').closest(".bascule-tempo").textContent.includes("Coupé")
   && root.querySelector('[data-champ="tempo"][data-couleur="bleu"][data-periode="hp"]').closest(".bascule-tempo").classList.contains("actif"), "grille Tempo en boutons Actif / Coupé");
 // 0.20.0 : chauffage de secours si Tempo est indisponible
-ok(root.querySelector('[data-champ="chauffage"][data-cle="tempo_secours"] option[value=""]').textContent.includes("Réglage général"), "Tempo indisponible : réglage général par défaut");
+ok(root.querySelector('[data-champ="chauffage"][data-cle="tempo_secours"] option[value=""]').textContent.includes("Comme le réglage général"), "Tempo indisponible : réglage général par défaut");
+ok(!root.querySelector('[data-champ="chauffage"][data-cle="tempo_secours"]').closest(".champ").textContent.includes("oui") && root.querySelector('[data-champ="chauffage"][data-cle="tempo_secours"]').closest(".champ").classList.contains("col"), "Tempo inconnu : liste pleine largeur, sans valeur interne");
 change('[data-champ="chauffage"][data-cle="tempo_secours"]', "oui");
 ok(el._chauffage().tempo_secours === true, "Tempo indisponible : chauffage de secours choisi");
 change('[data-champ="chauffage"][data-cle="tempo_secours"]', "");

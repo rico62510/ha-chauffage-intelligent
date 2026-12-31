@@ -116,7 +116,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.24.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.24.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -502,6 +502,11 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 écrit au plus tous les 15 min, 14 jours par défaut (0 = arrêté, 60 max), ≈ 1 Mo.
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_sur_mesure/exporter` (administrateur).
+
+## Listes plus lisibles (version 0.24.1)
+
+- « Si la couleur Tempo est inconnue » (onglet Chauffages) : choix renommés (« Comme le réglage général : chauffer », « Chauffer quand même », « Ne pas chauffer ») avec une explication et un conseil.
+- Les listes déroulantes affichent leur texte en entier (sur deux lignes si besoin) et ne montrent plus les valeurs internes (« oui », « non »).
 
 ## Repère de performance (version 0.24.0)
 

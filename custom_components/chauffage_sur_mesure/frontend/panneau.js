@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.24.0";
+const VERSION_PANNEAU = "0.24.1";
 // 0.24.0 : couleurs de l'étiquette énergie (A vert foncé → G rouge)
 const COULEURS_CLASSES = ["#009C6D", "#52B153", "#A5CC74", "#F4E70F", "#F0B50F", "#EB8235", "#D7221F"];
 
@@ -1672,7 +1672,8 @@ class ChauffageSurMesurePanneau extends HTMLElement {
         const options = [...liste.options].filter((o) => !texte || normaliser(`${o.textContent} ${o.value}`).includes(texte));
         ul.innerHTML = options.length
           ? options.map((o) => `<li role="option" data-valeur="${esc(o.value)}" aria-selected="${o.selected}" class="${o.selected ? "choisie" : ""}">${esc(o.textContent)}${
-              o.value && !o.textContent.includes(o.value) ? `<small>${esc(o.value)}</small>` : ""}</li>`).join("")
+              // identifiant affiché seulement pour une entité (« sensor.x »), pas pour une valeur interne (« oui »)
+              o.value.includes(".") && !o.textContent.includes(o.value) ? `<small>${esc(o.value)}</small>` : ""}</li>`).join("")
           : `<li class="aucun" aria-disabled="true">${tr("Aucun résultat")}</li>`;
         actif = Math.max(0, options.findIndex((o) => o.selected && texte === ""));
         marquer();
@@ -3082,11 +3083,12 @@ class ChauffageSurMesurePanneau extends HTMLElement {
           <div class="cond" data-rubrique="tempo">
             <label class="champ titre-cond"><input type="checkbox" ${ch.tempo_actif ? "checked" : ""} data-champ="chauffage" data-cle="tempo_actif"><span>Tempo</span></label>
             <div class="grille-tempo"><span></span><span class="cap">${tr("Creuses")}</span><span class="cap">${tr("Pleines")}</span>${grille}</div>
-            <label class="champ"><span>${tr("Si Tempo est indisponible")}</span><select data-champ="chauffage" data-cle="tempo_secours" ${ch.tempo_actif ? "" : "disabled"}>
-              <option value="" ${ch.tempo_secours == null ? "selected" : ""}>${this._config.reglages.tempo_indisponible_vrai ? tr("Réglage général (chauffer)") : tr("Réglage général (ne pas chauffer)")}</option>
-              <option value="oui" ${ch.tempo_secours === true ? "selected" : ""}>${tr("Chauffer (chauffage de secours)")}</option>
+            <label class="champ col"><span>${tr("Si la couleur Tempo est inconnue")}</span><select data-champ="chauffage" data-cle="tempo_secours" ${ch.tempo_actif ? "" : "disabled"}>
+              <option value="" ${ch.tempo_secours == null ? "selected" : ""}>${this._config.reglages.tempo_indisponible_vrai ? tr("Comme le réglage général : chauffer") : tr("Comme le réglage général : ne pas chauffer")}</option>
+              <option value="oui" ${ch.tempo_secours === true ? "selected" : ""}>${tr("Chauffer quand même")}</option>
               <option value="non" ${ch.tempo_secours === false ? "selected" : ""}>${tr("Ne pas chauffer")}</option>
             </select></label>
+            <p class="aide">${tr("Couleur inconnue : le service Tempo ne répond pas (panne, coupure internet). « Chauffer quand même » évite d'avoir froid ; « Ne pas chauffer » évite de chauffer à l'électricité un jour rouge sans le savoir. Conseil : chauffer pour le chauffage principal, ne pas chauffer pour un appoint électrique.")}</p>
           </div>
           <div class="cond" data-rubrique="exterieur">
             <span class="titre-cond">${tr("Température extérieure (par saison)")}</span>
@@ -3948,7 +3950,7 @@ select { max-width:100%; text-overflow:ellipsis; } .ligne > select { flex:1 1 20
 .liste-cachee { position:absolute !important; width:1px !important; height:1px !important; min-height:0 !important; padding:0 !important; border:0 !important; overflow:hidden; clip:rect(0 0 0 0); }
 .liste-recherche { position:relative; flex:1 1 200px; min-width:0; max-width:100%; }
 .liste-bouton { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; background:var(--fond); font-size:15px; padding:0 12px; }
-.liste-bouton span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .liste-bouton svg { flex:none; color:var(--doux); }
+.liste-bouton span { white-space:normal; overflow-wrap:anywhere; line-height:1.25; padding:7px 0; } /* 0.24.1 : texte complet, sur deux lignes si besoin */ .liste-bouton svg { flex:none; color:var(--doux); }
 .liste-bouton[aria-expanded="true"] { border-color:var(--accent); }
 .liste-recherche.effacable .liste-bouton { padding-right:44px; }
 .champ.col .liste-recherche { flex:none; width:100%; }
