@@ -1109,6 +1109,7 @@
  "jusqu'à {heure} (reste {minutes} min).": "fino alle {heure} (restano {minutes} min).",
  "kWh/L": "kWh/L",
  "kWh/kg": "kWh/kg",
+ "kWh/m²/jour": "kWh/m²/giorno",
  "l'un de plusieurs thermostats est en chauffe (un appareil pour plusieurs zones)": "uno di più termostati è in riscaldamento (un apparecchio per più zone)",
  "l'état d'un capteur de l'appareil (ex. « chauffe »), avec un taux par état": "lo stato di un sensore dell'apparecchio (es. «riscalda»), con un tasso per stato",
  "la même période l'an passé": "lo stesso periodo dell'anno scorso",

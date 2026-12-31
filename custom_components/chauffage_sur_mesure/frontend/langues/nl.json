@@ -1109,6 +1109,7 @@
  "jusqu'à {heure} (reste {minutes} min).": "tot {heure} (nog {minutes} min).",
  "kWh/L": "kWh/L",
  "kWh/kg": "kWh/kg",
+ "kWh/m²/jour": "kWh/m²/dag",
  "l'un de plusieurs thermostats est en chauffe (un appareil pour plusieurs zones)": "een van meerdere thermostaten verwarmt (één apparaat voor meerdere zones)",
  "l'état d'un capteur de l'appareil (ex. « chauffe »), avec un taux par état": "de status van een apparaatsensor (bv. \"verwarmt\"), met een tarief per status",
  "la même période l'an passé": "dezelfde periode vorig jaar",

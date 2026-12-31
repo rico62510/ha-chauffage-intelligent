@@ -1109,6 +1109,7 @@
  "jusqu'à {heure} (reste {minutes} min).": "until {heure} ({minutes} min left).",
  "kWh/L": "kWh/L",
  "kWh/kg": "kWh/kg",
+ "kWh/m²/jour": "kWh/m²/day",
  "l'un de plusieurs thermostats est en chauffe (un appareil pour plusieurs zones)": "one of several thermostats is heating (one device for several zones)",
  "l'état d'un capteur de l'appareil (ex. « chauffe »), avec un taux par état": "the state of a device sensor (e.g. \"heating\"), with a rate per state",
  "la même période l'an passé": "the same period last year",
