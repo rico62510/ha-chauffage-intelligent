@@ -11,12 +11,13 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CLE_RECHARGEMENT, DOMAIN, PLATEFORMES
+from .const import CLE_RECHARGEMENT, DOMAIN, PLATEFORMES, VERSION_STOCKAGE
 from .logique.textes import code_langue, definir_langue
 from .coordinateur import Coordinateur
-from .migration import CLE_REPRISE, async_migrer
+from .migration import CLE_REPRISE, FICHIERS, async_migrer
 from .panneau import async_enregistrer_panneau, async_retirer_panneau
 from .services import async_enregistrer_services
 from .websocket import async_enregistrer_websocket
@@ -89,3 +90,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: EntreeChauffage) -> boo
             async_retirer_panneau(hass)
         hass.data.pop(DOMAIN, None)
     return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EntreeChauffage) -> None:
+    """Suppression de l'intégration (0.25.1) : ses fichiers de stockage sont effacés.
+
+    Configuration, état, journal, enregistreur, détail et bilan
+    (``.storage/chauffage_sur_mesure.*``). Les thermostats gardent leur dernier réglage.
+    Pour garder la configuration, l'exporter avant (service exporter_configuration).
+    """
+    for nom in FICHIERS:
+        await Store(hass, VERSION_STOCKAGE, f"{DOMAIN}.{nom}").async_remove()

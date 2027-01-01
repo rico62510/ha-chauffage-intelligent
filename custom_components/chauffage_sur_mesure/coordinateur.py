@@ -48,7 +48,7 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -2187,7 +2187,7 @@ class Coordinateur:
                 source=source,
             )
         except ArretVerrouille as erreur:
-            raise HomeAssistantError(str(erreur)) from erreur
+            raise ServiceValidationError(str(erreur)) from erreur
         # Un changement de mode demandé efface les réglages manuels en cours.
         self.manuelles.clear()
         await self.async_enregistrer_etat()
@@ -2334,10 +2334,10 @@ class Coordinateur:
         """Force un relais (chauffe-eau) en marche pendant ``duree_min`` (durée proposée sinon)."""
         relais = self.config.relais.get(entity_id)
         if relais is None:
-            raise HomeAssistantError(tr("Relais inconnu : {entite}", entite=entity_id))
+            raise ServiceValidationError(tr("Relais inconnu : {entite}", entite=entity_id))
         maintenant = dt_util.now()
         if self.modes.etat(maintenant).effectif == EFFECTIF_ARRET:
-            raise HomeAssistantError(tr("Forçage impossible en mode Arrêt."))
+            raise ServiceValidationError(tr("Forçage impossible en mode Arrêt."))
         compteur = self.compteurs.get(entity_id)
         forcage = Forcage.demarrer(
             maintenant, duree_min if duree_min is not None else relais.forcage_min,
@@ -2373,9 +2373,9 @@ class Coordinateur:
         """Change le modèle actif d'un chauffage et l'enregistre."""
         chauffage = self.config.chauffages.get(entity_id)
         if chauffage is None:
-            raise HomeAssistantError(tr("Chauffage inconnu : {entite}", entite=entity_id))
+            raise ServiceValidationError(tr("Chauffage inconnu : {entite}", entite=entity_id))
         if modele_id is not None and modele_id not in self.config.modeles:
-            raise HomeAssistantError(tr("Modèle inconnu : {modele}", modele=modele_id))
+            raise ServiceValidationError(tr("Modèle inconnu : {modele}", modele=modele_id))
         chauffage.modele_id = modele_id
         await self.async_enregistrer_configuration()
         await self.async_recalculer(tr("Modèle changé pour {nom}", nom=self.nom_chauffage(chauffage)))
@@ -2408,7 +2408,7 @@ class Coordinateur:
                 if p not in nouvelle.programmes
             )
         if erreurs:
-            raise HomeAssistantError(tr("Configuration refusée : {erreurs}", erreurs=" ; ".join(erreurs)))
+            raise ServiceValidationError(tr("Configuration refusée : {erreurs}", erreurs=" ; ".join(erreurs)))
         chauffages_changes = (
             set(nouvelle.chauffages) != set(self.config.chauffages)
             or set(nouvelle.stocks) != set(self.config.stocks)  # capteurs des stocks

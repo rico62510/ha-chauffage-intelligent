@@ -197,3 +197,37 @@ async def test_panneau_garde_pendant_le_rechargement(hass: HomeAssistant, hass_s
     assert retraits == []
     assert "chauffage-sur-mesure" in hass.data["frontend_panels"]
     assert "climate.bureau" in hass.data[DOMAIN].config.chauffages
+
+
+async def test_diagnostic_masque_les_donnees_personnelles(hass: HomeAssistant, hass_storage):
+    """0.25.1 : diagnostic téléchargeable, sans noms de personnes ni droits."""
+    from custom_components.chauffage_sur_mesure.diagnostics import async_get_config_entry_diagnostics
+
+    config = configuration_test()
+    config["reglages"]["personnes"] = [{"entity_id": "person.camille", "nom": "Camille", "capteur_distance": "sensor.d", "rayon_km": 1}]
+    entree = await demarrer(hass, hass_storage)
+    await entree.runtime_data.async_remplacer_configuration(config)
+    diag = await async_get_config_entry_diagnostics(hass, entree)
+    texte = str(diag)
+    assert diag["version_integration"] and diag["version_home_assistant"]
+    assert POELE in diag["decisions"] and diag["configuration"]["chauffages"]
+    assert "Camille" not in texte and "person.camille" not in texte
+    assert diag["configuration"]["reglages"]["personnes"] == "**REDACTED**"
+
+
+async def test_erreur_de_saisie_est_une_erreur_de_validation(hass: HomeAssistant, hass_storage):
+    """0.25.1 : une demande impossible (modèle inconnu) est signalée comme erreur de saisie."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    await demarrer(hass, hass_storage)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "definir_modele", {"entity_id": POELE, "modele_id": "inexistant"}, blocking=True)
+
+
+async def test_suppression_efface_les_fichiers(hass: HomeAssistant, hass_storage):
+    """0.25.1 : supprimer l'intégration efface ses fichiers de stockage (désinstallation propre)."""
+    entree = await demarrer(hass, hass_storage)
+    hass_storage[f"{DOMAIN}.journal"] = {"version": 1, "key": f"{DOMAIN}.journal", "data": {"lignes": []}}
+    assert await hass.config_entries.async_remove(entree.entry_id)
+    await hass.async_block_till_done()
+    assert not [cle for cle in hass_storage if cle.startswith(f"{DOMAIN}.")]

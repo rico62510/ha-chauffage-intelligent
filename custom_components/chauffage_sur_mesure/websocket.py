@@ -328,6 +328,7 @@ def compter_code(dossier: Path) -> dict[str, Any]:
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/a_propos"})
+@exiger("panneau")  # 0.25.1 : comme les autres lectures du panneau
 @websocket_api.async_response
 async def ws_a_propos(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]

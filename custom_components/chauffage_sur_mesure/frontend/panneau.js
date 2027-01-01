@@ -14,7 +14,7 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.25.0";
+const VERSION_PANNEAU = "0.25.1";
 // 0.24.0 : couleurs de l'étiquette énergie (A vert foncé → G rouge)
 const COULEURS_CLASSES = ["#009C6D", "#52B153", "#A5CC74", "#F4E70F", "#F0B50F", "#EB8235", "#D7221F"];
 

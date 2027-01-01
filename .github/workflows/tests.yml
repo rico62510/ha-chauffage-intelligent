@@ -12,6 +12,15 @@ jobs:
           python-version: "3.13"
       - run: pip install pytest
       - run: python -m pytest -q
+  home-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest-homeassistant-custom-component==0.13.316
+      - run: printf "[pytest]\nasyncio_mode = auto\n" > /tmp/ha.ini && python -m pytest -c /tmp/ha.ini --rootdir=. tests_ha -q -p no:cacheprovider
   panneau-et-carte:
     runs-on: ubuntu-latest
     steps:
@@ -20,4 +29,4 @@ jobs:
         with:
           node-version: "22"
       - run: npm install jsdom
-      - run: node tests_js/test_panneau.mjs && node tests_js/test_carte.mjs
+      - run: node tests_js/test_panneau.mjs && node tests_js/test_carte.mjs && node tests_js/test_injection.mjs

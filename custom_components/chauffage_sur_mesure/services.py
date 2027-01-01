@@ -6,7 +6,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
@@ -100,7 +100,7 @@ def async_enregistrer_services(hass: HomeAssistant) -> None:
         """Service quitter_arret : retour en Automatique, seulement par un utilisateur identifié."""
         await async_verifier(hass, appel.context, "modes")  # 0.19.0 : droits
         if appel.context.user_id is None:
-            raise HomeAssistantError(
+            raise ServiceValidationError(
                 tr("Le mode Arrêt ne peut être quitté que par une action manuelle (utilisateur identifié).")
             )
         await _coordinateur(hass).async_definir_mode("automatique", utilisateur_identifie=True)
@@ -131,7 +131,7 @@ def async_enregistrer_services(hass: HomeAssistant) -> None:
         """Service importer_configuration (utilisateur identifié obligatoire)."""
         await async_verifier(hass, appel.context, "reglages")  # 0.19.0 : droits
         if appel.context.user_id is None:
-            raise HomeAssistantError(tr("L'import de configuration demande un utilisateur identifié."))
+            raise ServiceValidationError(tr("L'import de configuration demande un utilisateur identifié."))
         await _coordinateur(hass).async_remplacer_configuration(appel.data["configuration"])
 
     async def exporter(appel: ServiceCall) -> ServiceResponse:
