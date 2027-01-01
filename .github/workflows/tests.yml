@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install pytest-homeassistant-custom-component==0.13.316
+      - run: pip install pytest-homeassistant-custom-component==0.13.316 home-assistant-frontend==20260128.6
       - run: printf "[pytest]\nasyncio_mode = auto\n" > /tmp/ha.ini && python -m pytest -c /tmp/ha.ini --rootdir=. tests_ha -q -p no:cacheprovider
   panneau-et-carte:
     runs-on: ubuntu-latest
