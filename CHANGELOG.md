@@ -3,6 +3,14 @@
 Détail de chaque version de Chauffage intelligent sur mesure, de la plus récente à la plus
 ancienne. Le fonctionnement actuel est décrit dans le [README](README.md).
 
+## Traductions de l'assistant d'ajout (version 0.25.2)
+
+- L'assistant d'ajout en français affichait encore l'ancien texte (« reprise automatique ») et
+  l'étape de reprise de l'ancienne version apparaissait en anglais. Le fichier français est
+  maintenant produit à partir de la source, comme les autres langues.
+- Nouveau test : chaque langue a exactement les mêmes textes et emplacements que la source.
+  Signalé lors de l'approbation de l'intégration dans le catalogue du Marketplace.
+
 ## Vérification complète de qualité et de sécurité (version 0.25.1)
 
 Revue complète après la relecture du catalogue, selon les règles de qualité de Home
