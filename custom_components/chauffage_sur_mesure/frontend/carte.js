@@ -33,28 +33,17 @@
  * Configuration visuelle : éditeur « chauffage-sur-mesure-carte-editeur » (crayon).
  */
 
-const VERSION_CARTE = "0.24.1";
+const VERSION_CARTE = "0.25.0";
 
 /**
- * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
- * (et l'ancienne icône) tant que la page n'est pas rechargée ; dès que la version installée
- * diffère de la version chargée, la page est rechargée une seule fois par version (mémorisé
- * pour la session, afin de ne jamais boucler si le serveur sert encore l'ancien fichier).
- * Renvoie true si le rechargement est lancé.
+ * 0.25.0 : nouvelle version installée alors que le navigateur garde l'ancien fichier en cache.
+ * La page n'est jamais rechargée d'office (on perdrait ce que l'utilisateur est en train de
+ * faire, par exemple un tableau de bord en cours de modification) : un avis avec un bouton
+ * « Recharger » est affiché, et la page n'est rechargée que si l'utilisateur le choisit.
  */
-function rechargerSiPerime(installee, chargee, permis = true) {
-  if (!installee || installee === chargee || !permis) return false;
-  const cle = `chauffage_sur_mesure_rechargement_${installee}`;
-  try {
-    if (window.sessionStorage.getItem(cle)) return false;
-    window.sessionStorage.setItem(cle, "1");
-  } catch (_erreur) {
-    return false; // stockage refusé : on laisse le bandeau d'avertissement
-  }
-  console.info(`Chauffage intelligent sur mesure : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
+function rechargerPage() {
   // Point d'accroche pour les tests (jsdom ne sait pas recharger une page)
   (window.chauffageSurMesureRecharger || (() => window.location.reload()))();
-  return true;
 }
 /**
  * 0.21.0 : multilingue. Le français est la langue source et le texte français sert de clé :
@@ -305,7 +294,6 @@ class ChauffageSurMesureCarte extends HTMLElement {
     try {
       this._donnees = await this._hass.callWS({ type: `${DOMAINE}/carte` });
       this._erreur = null;
-      if (rechargerSiPerime(this._donnees.version, VERSION_CARTE)) return;
     } catch (erreur) {
       this._erreur = erreur?.message || tr("Intégration Chauffage intelligent sur mesure indisponible");
     }
@@ -940,13 +928,17 @@ class ChauffageSurMesureCarte extends HTMLElement {
           : `<div class="info">${tr("Votre profil ne permet pas de voir les coûts du chauffage.")}</div>`)
         : this._config.vue === "frise" ? this._rendreFrise(sections)
         : this._config.vue === "liste" ? this._rendreListe(sections) : this._rendreSections(sections);
-      contenu = `${this._rendreEntete(d)}${corps || `<div class="info">${tr("Aucun chauffage à afficher.")}</div>`}
+      // 0.25.0 : version en cache → avis et bouton, jamais de rechargement d'office
+      const perime = d.version && d.version !== VERSION_CARTE
+        ? `<div class="avis-version"><span>${tr("Nouvelle version {version} installée.", { version: echapper(d.version) })}</span><button id="recharger">${tr("Recharger")}</button></div>` : "";
+      contenu = `${perime}${this._rendreEntete(d)}${corps || `<div class="info">${tr("Aucun chauffage à afficher.")}</div>`}
         ${this._erreur ? `<div class="erreur">${echapper(this._erreur)}</div>` : ""}`;
     }
     this.shadowRoot.innerHTML = `<style>${STYLE_CARTE}</style><ha-card><div class="carte">${contenu}</div></ha-card>`;
     const racine = this.shadowRoot;
     racine.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => this._changerMode(b.dataset.mode)));
     racine.getElementById("arret")?.addEventListener("click", () => this._basculerArret());
+    racine.getElementById("recharger")?.addEventListener("click", () => rechargerPage());
     racine.querySelectorAll("[data-periode]").forEach((b) => b.addEventListener("click", () => {
       this._config.frise.periode = b.dataset.periode;
       this._lireHistorique();
@@ -984,6 +976,8 @@ class ChauffageSurMesureCarte extends HTMLElement {
 }
 
 const STYLE_CARTE = `
+.avis-version { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px; padding:8px 10px; border-radius:10px; background:rgba(255,152,0,.15); font-size:13px; }
+.avis-version button { font:inherit; padding:4px 12px; border-radius:8px; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
 :host { display:block; }
 .automate { display:flex; flex-direction:column; gap:6px; }
 .automate svg text { font-family:inherit; }

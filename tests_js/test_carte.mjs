@@ -260,14 +260,20 @@ await carte._lire();
 await attendre();
 verifier(!carte.shadowRoot.querySelector(".alerte-tempo"), "Tempo : pas d'avertissement quand tout va bien");
 
-// 0.20.3 : nouvelle version installée → la page se recharge seule, une fois par version
+// 0.25.0 : nouvelle version installée → avis et bouton, jamais de rechargement d'office
 let rechargements = 0;
 w.chauffageSurMesureRecharger = () => { rechargements += 1; };
 donnees.version = "9.9.9";
 await carte._lire();
 await carte._lire();
-verifier(rechargements === 1, "version installée différente : un seul rechargement automatique");
+await attendre();
+verifier(rechargements === 0 && carte.shadowRoot.querySelector(".avis-version")?.textContent.includes("9.9.9"), "version installée différente : avis, pas de rechargement d'office");
+carte.shadowRoot.getElementById("recharger").click();
+verifier(rechargements === 1, "version installée différente : rechargement seulement sur le bouton");
 delete donnees.version;
+await carte._lire();
+await attendre();
+verifier(!carte.shadowRoot.querySelector(".avis-version"), "même version : pas d'avis");
 
 // 0.21.0 : multilingue — la carte suit la langue de l'utilisateur dans Home Assistant
 w.fetch = async (url) => {

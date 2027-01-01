@@ -1,23 +1,27 @@
-"""Reprise automatique de l'ancienne intégration « Chauffage intelligent » (0.22.0).
+"""Reprise, sur demande, de l'ancienne version « Chauffage intelligent » (0.22.0, revue en 0.25.0).
 
 Jusqu'à la version 0.21.0, l'intégration s'appelait « Chauffage intelligent » et son nom
 technique était ``chauffage_intelligent``. D'autres intégrations publiées utilisent ce même nom :
 elle a donc été renommée « Chauffage intelligent sur mesure » (``chauffage_sur_mesure``).
 
-Au premier démarrage de la nouvelle intégration, tout ce qui appartenait à l'ancienne est repris,
-sans rien perdre :
+0.25.0 : la reprise n'est plus jamais automatique. Elle est proposée dans l'assistant d'ajout
+(config_flow), seulement pour une entrée reconnue comme notre propre ancienne version, et faite
+après la confirmation de l'utilisateur. Tout le reste du domaine ``chauffage_intelligent``
+(par exemple une autre intégration du même nom) n'est jamais touché.
 
-1. l'ancienne intégration est arrêtée (elle enregistre ses données), pour qu'il n'y ait jamais
-   deux intégrations qui pilotent les chauffages en même temps ;
-2. ses fichiers de stockage (``.storage/chauffage_intelligent.*`` : réglages, état, journal,
-   enregistreur, détail, bilans) sont copiés sous le nouveau nom ; les originaux restent en place ;
-3. ses entités passent à la nouvelle intégration en gardant leur identifiant (``sensor.…``) :
-   l'historique, les statistiques, les cartes et les automatisations continuent de fonctionner ;
-4. l'appareil garde sa pièce, ses étiquettes et le nom éventuellement choisi par l'utilisateur ;
-5. l'ancienne entrée est supprimée, puis une notification explique ce qui a été fait.
+Une entrée est reconnue comme la nôtre quand, à la fois :
+- son appareil porte notre identifiant ``(chauffage_intelligent, chauffage_intelligent)`` et notre
+  fabricant « Chauffage intelligent » ;
+- ses entités ont toutes nos identifiants uniques ``chauffage_intelligent_…`` et comprennent
+  nos entités de base (mode, mode effectif) ;
+- son fichier de réglages, s'il existe, a notre structure (plannings, modèles, chauffages…).
 
-La migration ne fait rien s'il n'y a pas d'ancienne intégration, et ne recopie jamais un fichier
-déjà présent sous le nouveau nom : elle peut être relancée sans risque.
+La reprise de l'entrée choisie :
+1. l'arrête (elle enregistre ses données) ;
+2. copie ses fichiers de stockage sous le nouveau nom, sans écraser (les originaux restent) ;
+3. passe ses entités à la nouvelle intégration en gardant leur identifiant (``sensor.…``) ;
+4. reprend la pièce, les étiquettes et le nom de l'appareil ;
+5. supprime l'ancienne entrée et son appareil, puis affiche une notification.
 """
 from __future__ import annotations
 
@@ -40,6 +44,18 @@ _LOGGER = logging.getLogger(__name__)
 
 # Fichiers de stockage de l'intégration (.storage/<domaine>.<nom>)
 FICHIERS = ("configuration", "etat", "journal", "enregistreur", "detail", "bilan")
+# Clé des données de l'entrée : identifiant de l'ancienne entrée à reprendre (choisi dans l'assistant)
+CLE_REPRISE = "reprise"
+# Empreinte de notre ancienne version
+ANCIEN_FABRICANT = "Chauffage intelligent"
+ANCIEN_IDENTIFIANT = (ANCIEN_DOMAINE, ANCIEN_DOMAINE)
+ENTITES_DE_BASE = (f"{ANCIEN_DOMAINE}_mode", f"{ANCIEN_DOMAINE}_mode_effectif")
+CLES_REGLAGES = ("plannings", "programmes", "modeles", "chauffages", "reglages")
+
+
+def _reglages_reconnus(donnees: Any) -> bool:
+    """Le fichier de réglages a-t-il notre structure ?"""
+    return isinstance(donnees, dict) and all(cle in donnees for cle in CLES_REGLAGES)
 
 
 async def _copier_stockage(hass: HomeAssistant) -> list[str]:
@@ -63,11 +79,44 @@ async def _copier_stockage(hass: HomeAssistant) -> list[str]:
 
 def _ancien_appareil(registre: dr.DeviceRegistry) -> dr.DeviceEntry | None:
     """Appareil de l'ancienne intégration (avec la fonction de recherche non dépréciée)."""
-    identifiant = (ANCIEN_DOMAINE, ANCIEN_DOMAINE)
     # Home Assistant 2026.12 et suivants : recherche par identifiant ; avant : async_get_device
     if hasattr(registre, "async_get_device_by_identifier"):
-        return registre.async_get_device_by_identifier(identifiant)
-    return registre.async_get_device(identifiers={identifiant})
+        return registre.async_get_device_by_identifier(ANCIEN_IDENTIFIANT)
+    return registre.async_get_device(identifiers={ANCIEN_IDENTIFIANT})
+
+
+def _entites_de(hass: HomeAssistant, entry_id: str) -> list[er.RegistryEntry]:
+    """Entités enregistrées pour une entrée du domaine ancien."""
+    return [
+        e for e in er.async_get(hass).entities.values()
+        if e.platform == ANCIEN_DOMAINE and e.config_entry_id == entry_id
+    ]
+
+
+async def async_reconnaitre(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Entrées ``chauffage_intelligent`` reconnues comme notre propre ancienne version.
+
+    Renvoie ``[{"entry_id", "titre", "entites"}]`` ; une entrée qui ne porte pas toute notre
+    empreinte (appareil, identifiants uniques, structure des réglages) n'y figure jamais.
+    """
+    appareil = _ancien_appareil(dr.async_get(hass))
+    if appareil is None or appareil.manufacturer != ANCIEN_FABRICANT:
+        return []
+    reglages = await Store(hass, VERSION_STOCKAGE, f"{ANCIEN_DOMAINE}.configuration").async_load()
+    if reglages is not None and not _reglages_reconnus(reglages):
+        return []
+    reconnues = []
+    for ancienne in hass.config_entries.async_entries(ANCIEN_DOMAINE):
+        if ancienne.entry_id not in appareil.config_entries:
+            continue
+        entites = _entites_de(hass, ancienne.entry_id)
+        uids = {e.unique_id for e in entites}
+        if not all(u in uids for u in ENTITES_DE_BASE):
+            continue
+        if not all(str(u).startswith(f"{ANCIEN_DOMAINE}_") for u in uids):
+            continue
+        reconnues.append({"entry_id": ancienne.entry_id, "titre": ancienne.title, "entites": len(entites)})
+    return reconnues
 
 
 def nouvel_identifiant(ancien: str) -> str:
@@ -77,14 +126,20 @@ def nouvel_identifiant(ancien: str) -> str:
     return ancien
 
 
-async def async_migrer(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Reprend l'ancienne intégration ; renvoie True si une migration a eu lieu."""
-    anciennes = hass.config_entries.async_entries(ANCIEN_DOMAINE)
-    registre_entites = er.async_get(hass)
-    restantes = [e for e in registre_entites.entities.values() if e.platform == ANCIEN_DOMAINE]
-    if not anciennes and not restantes:
+async def async_migrer(hass: HomeAssistant, entry: ConfigEntry, ancien_id: str) -> bool:
+    """Reprend l'entrée ``ancien_id`` choisie dans l'assistant ; True si la reprise a eu lieu.
+
+    L'empreinte est vérifiée à nouveau ici : une entrée qui n'est pas reconnue comme notre
+    ancienne version n'est ni arrêtée, ni modifiée, ni supprimée.
+    """
+    if ancien_id not in {r["entry_id"] for r in await async_reconnaitre(hass)}:
+        _LOGGER.warning("Reprise refusée : l'entrée %s n'est pas l'ancienne version de cette intégration", ancien_id)
         return False
-    _LOGGER.warning("Reprise de l'ancienne intégration %s", ANCIEN_DOMAINE)
+    ancienne_entree = hass.config_entries.async_get_entry(ancien_id)
+    anciennes = [ancienne_entree] if ancienne_entree else []
+    registre_entites = er.async_get(hass)
+    restantes = _entites_de(hass, ancien_id)
+    _LOGGER.warning("Reprise de l'ancienne version (%s)", ancien_id)
 
     # 1. Arrêt de l'ancienne intégration (elle enregistre ses fichiers en s'arrêtant).
     #    Si elle refuse de s'arrêter, on la désactive ; si elle tourne encore, on ne touche à
@@ -163,7 +218,7 @@ async def async_migrer(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     persistent_notification.async_create(
         hass,
         tr(
-            "L'ancienne intégration « Chauffage intelligent » a été reprise automatiquement : réglages, historique et {entites} entités (mêmes identifiants : vos cartes et automatisations continuent de fonctionner).\n\nPensez à remplacer, dans vos automatisations et scripts, les actions `chauffage_intelligent.…` par `chauffage_sur_mesure.…`. L'ancien dossier `custom_components/chauffage_intelligent` peut être supprimé.",
+            "L'ancienne version « Chauffage intelligent » a été reprise : réglages, historique et {entites} entités (mêmes identifiants : vos cartes et automatisations continuent de fonctionner).\n\nPensez à remplacer, dans vos automatisations et scripts, les actions `chauffage_intelligent.…` par `chauffage_sur_mesure.…`. L'ancien dossier `custom_components/chauffage_intelligent` peut être supprimé.",
             entites=deplacees,
         ),
         title=tr("Chauffage intelligent sur mesure : reprise terminée"),

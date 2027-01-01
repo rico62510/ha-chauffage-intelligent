@@ -3,7 +3,14 @@
     "step": {
       "user": {
         "title": "Chauffage intelligent sur mesure",
-        "description": "Ajoute la gestion du chauffage. Les plannings, modèles et chauffages se règlent ensuite dans le panneau de l'intégration. Si l'ancienne intégration « Chauffage intelligent » (version 0.21 ou antérieure) est installée, ses réglages, son historique et ses entités sont repris automatiquement."
+        "description": "Ajoute la gestion du chauffage. Les plannings, modèles et chauffages se règlent ensuite dans le panneau de l'intégration."
+      },
+      "reprise": {
+        "title": "Reprendre l'ancienne version ?",
+        "description": "L'ancienne version de cette intégration (« Chauffage intelligent », 0.21 ou antérieure) a été reconnue (titre · identifiant de l'entrée · nombre d'entités) :\n{anciennes}\n\nSi vous la reprenez, elle est arrêtée, ses réglages sont copiés, ses entités passent à la nouvelle intégration en gardant leurs identifiants (historique, cartes et automatisations conservés), puis l'ancienne entrée est supprimée. Rien d'autre n'est modifié.",
+        "data": {
+          "reprise": "Entrée à reprendre"
+        }
       }
     },
     "abort": {
@@ -118,6 +125,11 @@
         "present_force": "Présent forcé",
         "invite": "Invité",
         "arret": "Arrêt (maintenance)"
+      }
+    },
+    "reprise": {
+      "options": {
+        "aucune": "Ne rien reprendre (nouvelle installation)"
       }
     }
   },

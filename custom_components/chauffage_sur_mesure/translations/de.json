@@ -3,7 +3,14 @@
     "step": {
       "user": {
         "title": "Chauffage intelligent sur mesure",
-        "description": "Fügt die Heizungsverwaltung hinzu. Zeitpläne, Vorlagen und Heizungen werden danach im Panel der Integration eingestellt. Ist die frühere Integration „Chauffage intelligent“ (Version 0.21 oder älter) installiert, werden ihre Einstellungen, ihr Verlauf und ihre Entitäten automatisch übernommen."
+        "description": "Fügt die Heizungsverwaltung hinzu. Zeitpläne, Vorlagen und Heizungen werden danach im Panel der Integration eingestellt."
+      },
+      "reprise": {
+        "title": "Frühere Version übernehmen?",
+        "description": "Die frühere Version dieser Integration („Chauffage intelligent“, 0.21 oder älter) wurde erkannt (Titel · Eintrags-ID · Anzahl der Entitäten):\n{anciennes}\n\nWenn Sie sie übernehmen, wird sie gestoppt, ihre Einstellungen werden kopiert, ihre Entitäten wechseln mit denselben IDs zur neuen Integration (Verlauf, Karten und Automatisierungen bleiben erhalten), dann wird der alte Eintrag entfernt. Sonst wird nichts geändert.",
+        "data": {
+          "reprise": "Zu übernehmender Eintrag"
+        }
       }
     },
     "abort": {
@@ -118,6 +125,11 @@
         "present_force": "Anwesend erzwungen",
         "invite": "Gast",
         "arret": "Aus (Wartung)"
+      }
+    },
+    "reprise": {
+      "options": {
+        "aucune": "Nichts übernehmen (Neuinstallation)"
       }
     }
   },

@@ -3,7 +3,14 @@
     "step": {
       "user": {
         "title": "Chauffage intelligent sur mesure",
-        "description": "Añade la gestión de la calefacción. Los horarios, plantillas y calefacciones se ajustan después en el panel de la integración. Si la antigua integración «Chauffage intelligent» (versión 0.21 o anterior) está instalada, sus ajustes, su historial y sus entidades se recuperan automáticamente."
+        "description": "Añade la gestión de la calefacción. Los horarios, plantillas y calefacciones se ajustan después en el panel de la integración."
+      },
+      "reprise": {
+        "title": "¿Recuperar la versión anterior?",
+        "description": "Se ha reconocido la versión anterior de esta integración («Chauffage intelligent», 0.21 o anterior) (título · identificador de la entrada · número de entidades):\n{anciennes}\n\nSi la recupera, se detiene, se copian sus ajustes, sus entidades pasan a la nueva integración con los mismos identificadores (se conservan el historial, las tarjetas y las automatizaciones) y después se elimina la entrada antigua. No se modifica nada más.",
+        "data": {
+          "reprise": "Entrada que recuperar"
+        }
       }
     },
     "abort": {
@@ -118,6 +125,11 @@
         "present_force": "Presencia forzada",
         "invite": "Invitado",
         "arret": "Apagado (mantenimiento)"
+      }
+    },
+    "reprise": {
+      "options": {
+        "aucune": "No recuperar nada (instalación nueva)"
       }
     }
   },

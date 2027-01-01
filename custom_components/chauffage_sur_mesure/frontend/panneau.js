@@ -14,30 +14,19 @@
  */
 
 /** Version de ce fichier : doit être égale à celle de manifest.json (vérifié par les tests). */
-const VERSION_PANNEAU = "0.24.1";
+const VERSION_PANNEAU = "0.25.0";
 // 0.24.0 : couleurs de l'étiquette énergie (A vert foncé → G rouge)
 const COULEURS_CLASSES = ["#009C6D", "#52B153", "#A5CC74", "#F4E70F", "#F0B50F", "#EB8235", "#D7221F"];
 
 /**
- * 0.20.3 : rechargement automatique après une mise à jour. Le navigateur garde l'ancien code
- * (et l'ancienne icône) tant que la page n'est pas rechargée ; dès que la version installée
- * diffère de la version chargée, la page est rechargée une seule fois par version (mémorisé
- * pour la session, afin de ne jamais boucler si le serveur sert encore l'ancien fichier).
- * Renvoie true si le rechargement est lancé.
+ * 0.25.0 : nouvelle version installée alors que le navigateur garde l'ancien fichier en cache.
+ * La page n'est jamais rechargée d'office (on perdrait ce que l'utilisateur est en train de
+ * faire, par exemple un tableau de bord en cours de modification) : un avis avec un bouton
+ * « Recharger » est affiché, et la page n'est rechargée que si l'utilisateur le choisit.
  */
-function rechargerSiPerime(installee, chargee, permis = true) {
-  if (!installee || installee === chargee || !permis) return false;
-  const cle = `chauffage_sur_mesure_rechargement_${installee}`;
-  try {
-    if (window.sessionStorage.getItem(cle)) return false;
-    window.sessionStorage.setItem(cle, "1");
-  } catch (_erreur) {
-    return false; // stockage refusé : on laisse le bandeau d'avertissement
-  }
-  console.info(`Chauffage intelligent sur mesure : version ${installee} installée, ${chargee} en cache — rechargement de la page`);
+function rechargerPage() {
   // Point d'accroche pour les tests (jsdom ne sait pas recharger une page)
   (window.chauffageSurMesureRecharger || (() => window.location.reload()))();
-  return true;
 }
 /**
  * 0.21.0 : multilingue. Le français est la langue source et le texte français sert de clé :
@@ -161,7 +150,7 @@ const ONGLETS = traduitPaires([
  */
 const ONGLETS_PLANNINGS = ["plannings", "saisons", "modeles"]; // modifiables par un gestionnaire
 /** Actions qui ne modifient pas la configuration : toujours permises. */
-const ACTIONS_LIBRES = new Set(["onglet", "energie-vue", "solaire-vue", "recharger", "analyse-periode", "analyser", "simuler",
+const ACTIONS_LIBRES = new Set(["onglet", "energie-vue", "solaire-vue", "recharger", "recharger-page", "analyse-periode", "analyser", "simuler",
   "analyse-evenement", "exporter-enregistreur", "choisir-chauffage", "choisir-jour", "choisir-modele",
   "choisir-planning", "choisir-programme", "enregistrer", "annuler", "ouvrir-entite"]);
 /** Actions immédiates sur un équipement : droit « modes ». */
@@ -485,22 +474,12 @@ function erreursPlages(plages) {
   });
 }
 
-/** Charge la police Inter des maquettes (une fois par page ; sans réseau : police système). */
-function chargerPolice() {
-  if (document.getElementById("chauffage-sur-mesure-police")) return;
-  const lien = document.createElement("link");
-  lien.id = "chauffage-sur-mesure-police";
-  lien.rel = "stylesheet";
-  lien.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap";
-  document.head.appendChild(lien);
-}
 
 class ChauffageSurMesurePanneau extends HTMLElement {
   /** Initialise l'état du panneau. */
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    chargerPolice();
     this._onglet = "plannings";
     this._config = null; // copie modifiable
     this._original = ""; // configuration enregistrée (JSON), pour savoir s'il y a des changements
@@ -652,9 +631,10 @@ class ChauffageSurMesurePanneau extends HTMLElement {
    * la version installée, pour détecter un panneau resté en cache dans le navigateur.
    */
   set panel(valeur) {
+    const avant = this._versionInstallee;
     this._versionInstallee = valeur?.config?.version || null;
-    // 0.20.3 : rechargement automatique, sauf si des modifications ne sont pas enregistrées
-    rechargerSiPerime(this._versionInstallee, VERSION_PANNEAU, !this._modifie);
+    // 0.25.0 : plus de rechargement d'office ; l'avis (avec son bouton « Recharger ») s'affiche
+    if ((avant ?? null) !== this._versionInstallee && this._config) this._rendre();
   }
 
   /** Propriétés fournies par Home Assistant, non utilisées. */
@@ -898,6 +878,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
         this._message = { type: "info", texte: tr("Modifications abandonnées.") };
         break;
       case "recharger": this._charger(); return;
+      case "recharger-page": if (!this._modifie) rechargerPage(); return;
       case "ajouter-aux": c.bilan.auxiliaires.push({ entite: "", chauffage: "" }); break;
       case "retirer-aux": c.bilan.auxiliaires.splice(index, 1); break;
       case "ajouter-piece": {
@@ -1604,7 +1585,8 @@ class ChauffageSurMesurePanneau extends HTMLElement {
     // Panneau en cache : le navigateur garde l'ancien code tant que la page n'est pas rechargée.
     const perime = this._versionInstallee && this._versionInstallee !== VERSION_PANNEAU
       ? `<div class="carte alerte">${tr("<strong>Une nouvelle version ({installee}) est installée</strong>, mais votre navigateur affiche encore la {chargee}.", { installee: esc(this._versionInstallee), chargee: VERSION_PANNEAU })}
-          ${this._modifie ? tr("Enregistrez vos modifications, puis rechargez la page (Ctrl+F5).") : tr("Rechargez complètement la page (Ctrl+F5) avant de modifier quoi que ce soit.")}</div>` : "";
+          ${this._modifie ? tr("Enregistrez vos modifications, puis rechargez la page.") : tr("Rechargez la page avant de modifier quoi que ce soit.")}
+          <button data-action="recharger-page" ${this._modifie ? "disabled" : ""}>${tr("Recharger")}</button></div>` : "";
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
       <div class="page">${this._rendreEntete()}${perime}${contenu}</div>${this._rendreBarreEnregistrement()}`;
     this._verrouiller();
@@ -2955,8 +2937,8 @@ class ChauffageSurMesurePanneau extends HTMLElement {
       const manques = this._manquesChauffage(ch).length;
       const statut = manques ? tr("À compléter ({n})", { n: manques }) : ch.exclu ? tr("Exclu") : !ch.zone_active ? tr("Hors service") : !ch.suit_absence ? tr("Ignore l'absence") : "";
       const a = this._hass.states[ch.entity_id]?.attributes || {};
-      const point = ch.exclu ? "border:1px solid #7D8695" : `background:${a.hvac_action === "heating" ? couleur(a.temperature ?? 21) : "#5B6472"}`;
-      const temperature = a.current_temperature != null ? `${String(a.current_temperature).replace(".", ",")}°` : "";
+      const point = ch.exclu ? "border:1px solid #7D8695" : `background:${a.hvac_action === "heating" ? couleur(Number(a.temperature ?? 21)) : "#5B6472"}`;
+      const temperature = a.current_temperature != null ? `${esc(String(a.current_temperature).replace(".", ","))}°` : "";
       return `<button class="element zone ${ch.entity_id === this._sel.chauffage ? "actif" : ""} ${ch.exclu ? "exclu" : ""}" data-action="choisir-chauffage" data-valeur="${esc(ch.entity_id)}">
         <span class="point" style="${point}" aria-hidden="true"></span><span class="nom-zone">${esc(this._nomChauffage(ch))}</span>
         <small>${statut ? `<span class="statut">${statut}</span>` : temperature}</small></button>`;
@@ -2986,7 +2968,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
     const decision = this._etat?.decisions?.[ch.entity_id];
     const a = etat?.attributes || {};
     const vivant = etat
-      ? `${esc(etat.state)} · ${tr("{temperature} °C mesurés · consigne {consigne} °C", { temperature: a.current_temperature ?? "?", consigne: a.temperature ?? "—" })}${a.target_temp_step ? ` · ${tr("pas {pas} °C", { pas: a.target_temp_step })}` : ""}`
+      ? `${esc(etat.state)} · ${tr("{temperature} °C mesurés · consigne {consigne} °C", { temperature: esc(a.current_temperature ?? "?"), consigne: esc(a.temperature ?? "—") })}${a.target_temp_step ? ` · ${tr("pas {pas} °C", { pas: esc(a.target_temp_step) })}` : ""}`
       : tr("Thermostat introuvable dans Home Assistant");
     const champ = (cle, libelle, valeur, extra = "") => `<label class="champ"><span>${libelle}</span><input type="number" step="0.5" value="${valeur ?? ""}" data-champ="chauffage" data-cle="${cle}" ${extra}> °C</label>`;
     return `<section class="carte">
@@ -3170,7 +3152,8 @@ class ChauffageSurMesurePanneau extends HTMLElement {
       const id = esc(st.id);
       const unite = ENERGIES_STOCK[st.energie]?.unite || "kg";
       const cond = st.conditionnement_qte > 0 && st.conditionnement ? st.conditionnement_qte : 0;
-      const nomCond = cond ? `${st.conditionnement}s` : unite;
+      // 0.25.0 : texte libre saisi par l'utilisateur → échappé avant d'aller dans le HTML
+      const nomCond = esc(cond ? `${st.conditionnement}s` : unite);
       const enCond = (q) => (cond ? q / cond : q);
       const b = bilans[st.id];
       const champ = (cle, extra = "") => `data-champ="stock" data-id="${id}" data-cle="${cle}" ${extra}`;
@@ -3272,7 +3255,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
             ${nombre("moyenne_initiale", tr("Consommation moyenne de départ"), st.moyenne_initiale, tr("{unite} par jour", { unite }), "", 0.1)}
             <p class="aide">${tr("Utilisée tant qu'il y a moins de 3 jours complets mesurés.")}</p>
             ${nombre("seuil_alerte", tr("Alerte stock bas à"), enCond(st.seuil_alerte), nomCond, "quantite")}
-            ${nombre("prix_unitaire", tr("Prix"), cond ? st.prix_unitaire * cond : st.prix_unitaire, tr("€ par {unite}", { unite: cond ? st.conditionnement : unite }), cond ? "prix" : "", 0.01)}
+            ${nombre("prix_unitaire", tr("Prix"), cond ? st.prix_unitaire * cond : st.prix_unitaire, tr("€ par {unite}", { unite: esc(cond ? st.conditionnement : unite) }), cond ? "prix" : "", 0.01)}
           </div>
           <div class="cond cond-large">
             <div class="ligne"><span class="titre-cond">${tr("Livraisons")}</span><button class="petit" data-action="ajouter-livraison" data-valeur="${id}">${tr("+ Livraison")}</button></div>
@@ -3886,7 +3869,7 @@ class ChauffageSurMesurePanneau extends HTMLElement {
 const STYLE = `
 :host { display:block; --accent:#FF8A3D; --accent-texte:#FFB07A; --accent-doux:#2A2117; --accent-fond:#1F1913; --fond:#0F1115;
   --carte:#171A21; --texte:#E8EAED; --doux:#A3ACB9; --tres-doux:#7D8695; --bord:#262B35; --bord-champ:#303643; --rouge:#FF8F8F;
-  font-family:Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--texte); background:var(--fond); min-height:100vh; color-scheme:dark; }
+  font-family:var(--ha-font-family-body, var(--primary-font-family, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif)); /* 0.25.0 : police de Home Assistant, rien n'est chargé depuis Internet */ color:var(--texte); background:var(--fond); min-height:100vh; color-scheme:dark; }
 * { box-sizing:border-box; }
 .page { max-width:1400px; margin:0 auto; padding:24px; display:flex; flex-direction:column; gap:18px; }
 header { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }

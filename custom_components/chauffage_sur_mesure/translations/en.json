@@ -3,7 +3,14 @@
     "step": {
       "user": {
         "title": "Chauffage intelligent sur mesure",
-        "description": "Adds heating management. Schedules, templates and heaters are then set in the integration's panel. If the former \"Chauffage intelligent\" integration (version 0.21 or earlier) is installed, its settings, history and entities are taken over automatically."
+        "description": "Adds heating management. Schedules, templates and heaters are then set in the integration's panel."
+      },
+      "reprise": {
+        "title": "Take over the former version?",
+        "description": "The former version of this integration (\"Chauffage intelligent\", 0.21 or earlier) was recognised (title · entry ID · number of entities):\n{anciennes}\n\nIf you take it over, it is stopped, its settings are copied, its entities move to the new integration with the same IDs (history, cards and automations are kept), then the old entry is removed. Nothing else is changed.",
+        "data": {
+          "reprise": "Entry to take over"
+        }
       }
     },
     "abort": {
@@ -118,6 +125,11 @@
         "present_force": "Forced home",
         "invite": "Guest",
         "arret": "Off (maintenance)"
+      }
+    },
+    "reprise": {
+      "options": {
+        "aucune": "Take over nothing (new installation)"
       }
     }
   },

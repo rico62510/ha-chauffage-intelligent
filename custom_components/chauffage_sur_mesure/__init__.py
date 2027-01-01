@@ -16,7 +16,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import CLE_RECHARGEMENT, DOMAIN, PLATEFORMES
 from .logique.textes import code_langue, definir_langue
 from .coordinateur import Coordinateur
-from .migration import async_migrer
+from .migration import CLE_REPRISE, async_migrer
 from .panneau import async_enregistrer_panneau, async_retirer_panneau
 from .services import async_enregistrer_services
 from .websocket import async_enregistrer_websocket
@@ -58,8 +58,15 @@ async def async_choisir_langue(hass: HomeAssistant) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: EntreeChauffage) -> bool:
     """Démarre l'intégration : chargement, entités, puis premiers calculs."""
     await async_choisir_langue(hass)  # 0.21.0 : messages dans la langue du système
-    # 0.22.0 : reprise de l'ancienne intégration « Chauffage intelligent » (avant de lire les fichiers)
-    await async_migrer(hass, entry)
+    # 0.25.0 : reprise de l'ancienne version, seulement si l'utilisateur l'a choisie dans
+    # l'assistant d'ajout (jamais automatique) ; faite une fois, avant de lire les fichiers
+    if ancien_id := entry.data.get(CLE_REPRISE):
+        try:
+            await async_migrer(hass, entry, ancien_id)
+        finally:
+            hass.config_entries.async_update_entry(
+                entry, data={k: v for k, v in entry.data.items() if k != CLE_REPRISE}
+            )
     coordinateur = Coordinateur(hass, entry)
     await coordinateur.async_charger()
     entry.runtime_data = coordinateur

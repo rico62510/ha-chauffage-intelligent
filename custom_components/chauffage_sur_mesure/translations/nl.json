@@ -3,7 +3,14 @@
     "step": {
       "user": {
         "title": "Chauffage intelligent sur mesure",
-        "description": "Voegt verwarmingsbeheer toe. Planningen, sjablonen en verwarmingen stelt u daarna in via het paneel van de integratie. Is de vroegere integratie \"Chauffage intelligent\" (versie 0.21 of ouder) geïnstalleerd, dan worden haar instellingen, geschiedenis en entiteiten automatisch overgenomen."
+        "description": "Voegt verwarmingsbeheer toe. Planningen, sjablonen en verwarmingen stelt u daarna in via het paneel van de integratie."
+      },
+      "reprise": {
+        "title": "Vorige versie overnemen?",
+        "description": "De vorige versie van deze integratie (\"Chauffage intelligent\", 0.21 of ouder) is herkend (titel · ID van de vermelding · aantal entiteiten):\n{anciennes}\n\nAls u ze overneemt, wordt ze gestopt, worden haar instellingen gekopieerd en gaan haar entiteiten met dezelfde ID's naar de nieuwe integratie (geschiedenis, kaarten en automatiseringen blijven behouden); daarna wordt de oude vermelding verwijderd. Verder wordt niets gewijzigd.",
+        "data": {
+          "reprise": "Over te nemen vermelding"
+        }
       }
     },
     "abort": {
@@ -118,6 +125,11 @@
         "present_force": "Geforceerd aanwezig",
         "invite": "Gast",
         "arret": "Uit (onderhoud)"
+      }
+    },
+    "reprise": {
+      "options": {
+        "aucune": "Niets overnemen (nieuwe installatie)"
       }
     }
   },

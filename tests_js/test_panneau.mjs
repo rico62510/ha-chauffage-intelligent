@@ -447,6 +447,11 @@ ok(root.querySelector('[data-champ="stock"][data-id="pellets"][data-cle="quantit
 change('[data-champ="stock"][data-id="pellets"][data-cle="quantite_depart"]', "138");
 change('[data-champ="stock"][data-id="pellets"][data-cle="prix_unitaire"]', "6");
 change('[data-champ="stock"][data-id="pellets"][data-cle="fin_saison"]', "2027-05-03");
+// 0.25.0 : texte libre du conditionnement échappé (jamais interprété comme du HTML)
+change('[data-champ="stock"][data-id="pellets"][data-cle="conditionnement"]', "<img src=x onerror=alert(1)>");
+change('[data-champ="stock"][data-id="pellets"][data-cle="conditionnement_qte"]', "15");
+ok(!root.querySelector("img[onerror]") && root.textContent.includes("<img src=x onerror=alert(1)>s"), "conditionnement : texte échappé");
+change('[data-champ="stock"][data-id="pellets"][data-cle="conditionnement"]', "sac");
 change('#nouveau-conso-pellets', "climate.poele_salon");
 clic('[data-action="ajouter-consommateur"][data-valeur="pellets"]');
 ok(root.querySelector('[data-champ="stock-conso"][data-cle="taux_h"]').value === "1.6", "poêle ajouté au stock, 1,6 kg/h par défaut");
@@ -644,7 +649,7 @@ for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true
   ok((JSON.stringify(p._config) !== avant) === plannings, `${profil} : ajout de planning ${plannings ? "permis" : "refusé"}`);
   p.remove();
 }
-// 0.20.3 : panneau resté en cache → rechargement automatique, jamais avec des modifications en cours
+// 0.25.0 : panneau resté en cache → avis et bouton, jamais de rechargement d'office
 {
   let rechargements = 0;
   w.chauffageSurMesureRecharger = () => { rechargements += 1; };
@@ -652,10 +657,12 @@ for (const [profil, plannings] of [["superviseur", false], ["gestionnaire", true
   el._original = JSON.stringify(el._config); // aucune modification en cours
   el.panel = { config: { version: "8.8.8" } };
   el.panel = { config: { version: "8.8.8" } };
-  ok(rechargements === 1, "panneau : un seul rechargement automatique par version");
+  ok(rechargements === 0 && root.querySelector(".alerte [data-action='recharger-page']"), "panneau : avis avec bouton, pas de rechargement d'office");
+  root.querySelector("[data-action='recharger-page']").click();
+  ok(rechargements === 1, "panneau : rechargement seulement sur le bouton");
   el._original = "{}"; // simule une modification non enregistrée
   el.panel = { config: { version: "7.7.7" } };
-  ok(rechargements === 1, "panneau : pas de rechargement avec des modifications non enregistrées");
+  ok(root.querySelector("[data-action='recharger-page']").disabled, "panneau : bouton désactivé avec des modifications non enregistrées");
   el._original = brouillon;
   el.panel = { config: { version: null } };
 }

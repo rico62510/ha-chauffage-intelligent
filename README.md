@@ -116,7 +116,7 @@ Le panneau de réglage, ici l'onglet Plannings.
 
 ![Panneau, onglet Plannings](https://raw.githubusercontent.com/rico62510/ha-chauffage-intelligent/main/docs/images/panneau-plannings.png)
 
-Version : **0.24.1** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
+Version : **0.25.0** (en production depuis le 19/12/2026). Documentation technique : `docs/ARCHITECTURE.md`.
 
 ## Prérequis
 
@@ -503,6 +503,21 @@ mode, prévision 1 h / 4 h, indice de ciel. Fichier séparé `.storage/chauffage
 Export CSV (« ; », virgule décimale) par le bouton du panneau ou la commande websocket
 `chauffage_sur_mesure/exporter` (administrateur).
 
+## Corrections demandées à la relecture du catalogue (version 0.25.0)
+
+- **Reprise de l'ancienne version, seulement sur demande** : elle n'est plus jamais faite au
+  démarrage. L'assistant d'ajout la propose uniquement quand l'ancienne version de *cette*
+  intégration est reconnue (appareil, identifiants des entités, structure des réglages), montre
+  l'entrée concernée et attend votre choix. Une autre intégration qui utilise le même nom
+  technique `chauffage_intelligent` n'est jamais proposée, arrêtée ni modifiée.
+- **Plus de rechargement automatique de la page** : quand une nouvelle version est installée,
+  la carte et le panneau affichent un avis avec un bouton **Recharger** ; la page n'est
+  rechargée que si vous cliquez dessus.
+- **Sécurité** : les textes libres (nom du conditionnement d'un stock) et les attributs des
+  thermostats sont échappés avant l'affichage.
+- **100 % local** : le panneau utilise la police de Home Assistant ; plus rien n'est chargé
+  depuis Internet (sauf la couleur Tempo).
+
 ## Listes plus lisibles (version 0.24.1)
 
 - « Si la couleur Tempo est inconnue » (onglet Chauffages) : choix renommés (« Comme le réglage général : chauffer », « Chauffer quand même », « Ne pas chauffer ») avec une explication et un conseil.
@@ -582,12 +597,14 @@ Si vous utilisiez la version 0.21.0 ou antérieure :
    ZIP*) dans le dossier `custom_components` de Home Assistant (Samba, SSH, Studio Code Server…),
    sans toucher à l'ancien, puis redémarrez.
 3. Paramètres → Appareils et services → **Ajouter une intégration** →
-   « Chauffage intelligent sur mesure ». La reprise se fait à ce moment-là.
+   « Chauffage intelligent sur mesure ». L'assistant reconnaît votre ancienne version, montre
+   l'entrée concernée et propose de la reprendre : choisissez-la et validez (depuis 0.25.0,
+   rien n'est repris sans ce choix).
 4. Dans le Marketplace, désinstallez l'ancienne « Chauffage intelligent » (possible maintenant
    qu'elle n'est plus configurée), puis installez « Chauffage intelligent sur mesure » v0.22.0 :
    les mises à jour suivantes arriveront de nouveau par le Marketplace.
 
-La reprise est automatique : l'ancienne intégration est arrêtée, ses réglages, son journal et
+Une fois confirmée, la reprise fait le reste : l'ancienne intégration est arrêtée, ses réglages, son journal et
 ses historiques sont copiés, ses entités passent à la nouvelle **en gardant leurs identifiants**
 (`sensor.chauffage_intelligent_…`) — historique, statistiques, cartes et automatisations
 continuent de fonctionner —, l'appareil garde sa pièce, puis l'ancienne entrée est supprimée.
@@ -1024,14 +1041,6 @@ libellé d'attente) jusqu'à la réponse ; un second clic est ignoré.
 modèle en configuration ; attributs qui changent sans cesse non historisés (heure du
 planning, distances des personnes, raison de la consigne, détail des équipements actifs).
 
-## Mise en production
-
-`exemples/configuration_production.json` est la configuration de départ de la
-production, construite par `python3 outils/construire_config_production.py` à
-partir d'un relevé en lecture seule (18/12/2026). Les 15 chauffages y sont tous
-**exclus de la gestion** et le surplus solaire est désactivé : à l'import,
-l'intégration ne commande rien. On les confie ensuite un par un selon le plan de
-bascule du cahier des charges (section « Migration depuis l'existant »).
 
 ## Règles importantes
 

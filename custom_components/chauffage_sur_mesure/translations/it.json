@@ -3,7 +3,14 @@
     "step": {
       "user": {
         "title": "Chauffage intelligent sur mesure",
-        "description": "Aggiunge la gestione del riscaldamento. Pianificazioni, modelli e riscaldamenti si impostano poi nel pannello dell'integrazione. Se è installata la vecchia integrazione «Chauffage intelligent» (versione 0.21 o precedente), le sue impostazioni, la sua cronologia e le sue entità vengono riprese automaticamente."
+        "description": "Aggiunge la gestione del riscaldamento. Pianificazioni, modelli e riscaldamenti si impostano poi nel pannello dell'integrazione."
+      },
+      "reprise": {
+        "title": "Riprendere la versione precedente?",
+        "description": "La versione precedente di questa integrazione («Chauffage intelligent», 0.21 o precedente) è stata riconosciuta (titolo · identificativo della voce · numero di entità):\n{anciennes}\n\nSe la riprendete, viene fermata, le sue impostazioni vengono copiate, le sue entità passano alla nuova integrazione con gli stessi identificativi (cronologia, schede e automazioni restano), poi la vecchia voce viene rimossa. Nient'altro viene modificato.",
+        "data": {
+          "reprise": "Voce da riprendere"
+        }
       }
     },
     "abort": {
@@ -118,6 +125,11 @@
         "present_force": "Presenza forzata",
         "invite": "Ospite",
         "arret": "Spento (manutenzione)"
+      }
+    },
+    "reprise": {
+      "options": {
+        "aucune": "Non riprendere nulla (nuova installazione)"
       }
     }
   },
