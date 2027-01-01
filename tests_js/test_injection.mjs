@@ -166,3 +166,4 @@ const verifier = (racine, ou) => {
 if (erreurs.length) { console.log("Erreurs de script :", erreurs.slice(0, 5)); }
 if (echecs) { console.log(`${echecs} ÉCHEC(S)`); process.exit(1); }
 console.log("INJECTION OK");
+process.exit(0); // les minuteries du panneau et de la carte garderaient le processus ouvert
